@@ -46,7 +46,7 @@ tools: [ ... ]
 
 | Field | Type | Required | Default | What it does |
 | --- | --- | --- | --- | --- |
-| `name` | string | ✅ | — | Tool ID. Must be unique within the manifest, follows `^[a-z][a-z0-9-]*$`, and must start with a letter. |
+| `name` | string | ✅ | — | Tool ID. Must be unique within the manifest, follows `^[a-z][a-z0-9-]*$`, must start with a letter, and is at most 60 characters (checked at registration). For OpenAPI document rules (30-character `info.title` and `operationId`), see [Limits and naming rules](../../CONVERSATIONAL.md#-limits-and-naming-rules). |
 | `caption` | string | ✅ | — | Display name shown in the UI. |
 | `description` | string | ✅ | — | What the tool does. How Dragon Copilot uses it for tool selection depends on the type: for `CopilotStudio` it is the whole selection description; for `OpenAPI` it is short server notes shared by all the server's operations, given to the model once per server (at most 1000 characters), while each OpenAPI operation's own description and parameters decide when it is called. See [Writing tool descriptions](../../TOOL-DESCRIPTIONS.md). |
 | `type` | enum | ✅ | — | Integration type: `DragonAPI`, `OpenAPI` or `CopilotStudio`. This value decides which type-specific fields are allowed. |

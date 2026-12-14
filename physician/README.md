@@ -15,7 +15,7 @@ Key resources:
 
 - [Shared Platform Documentation](../doc/) — Authentication guides and resources common across all products
 - Sample [`Physician Workflow`](src/samples/) with best practices
-- **Conversational tools (Public Preview)** — [OpenAPI and Copilot Studio tools](CONVERSATIONAL.md) the Dragon Copilot assistant calls during a conversation, using manifest schema [`0.4.0-preview.2`](manifest/0.4.0-preview.2/) and the [conversational samples](src/samples/DragonCopilot/Conversational/)
+- **Conversational tools (Public Preview)** — [OpenAPI and Copilot Studio tools](CONVERSATIONAL.md) the Dragon Copilot assistant calls during a conversation, using manifest schema [`0.4.0-preview.2`](manifest/0.4.0-preview.2/) and the [conversational samples](src/samples/DragonCopilot/Conversational/). See [Streaming responses](CONVERSATIONAL-STREAMING.md) to show text while a tool runs.
 - [`physician-extensibility-api.yaml`](physician-extensibility-api.yaml) — the Dragon Extensibility API contract (OpenAPI, version 1.2.0) for `POST /v1/process`, with the Dragon Standard Payload (DSP) schemas in [`dsp-0.1.json`](dsp-0.1.json)
 - CLI tools to initialize & package both **Extensions** and **Clinical Application Connectors**
 

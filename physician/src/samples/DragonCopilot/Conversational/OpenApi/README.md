@@ -34,6 +34,18 @@ Dragon Copilot calls the URL in the document's `servers` entry, so it must be th
 - Behind a TLS-terminating proxy, ingress or gateway, the service honors `X-Forwarded-Proto` and `X-Forwarded-Host` (ASP.NET Core forwarded headers middleware). By default only loopback proxies are trusted; add your proxy to `ForwardedHeadersOptions.KnownProxies` / `KnownIPNetworks` in `Program.cs`, and restrict `AllowedHosts` to your public host name.
 - Alternatively set `PublicUrl` (for example `-e PublicUrl=https://api.contoso.example`) to pin the published URL regardless of headers.
 
+## Streaming
+
+`POST /interactions/check` also streams. When the request's `Accept` header lists `text/event-stream`, it answers with Server-Sent Events in [AG-UI](https://docs.ag-ui.com/) format: `summary` word by word as `TEXT_MESSAGE_CONTENT` deltas, then `RUN_FINISHED` with the buffered JSON as `result`, so the extractors work unchanged. Otherwise it returns plain JSON. The OpenAPI document doesn't change. See [`ToolStreamWriter.cs`](SampleConversational.OpenApi.Web/Services/ToolStreamWriter.cs).
+
+```bash
+curl -N -X POST http://localhost:5191/interactions/check \
+  -H "Content-Type: application/json" -H "Accept: text/event-stream" \
+  -d '{"medicationA":"warfarin","medicationB":"aspirin"}'
+```
+
+> **Preview, pending platform enablement.** Dragon Copilot doesn't stream customer OpenAPI tools yet, pending a platform update; until then it gets the buffered JSON. See [Streaming responses](../../../../../CONVERSATIONAL-STREAMING.md).
+
 ## Test
 
 ```bash
