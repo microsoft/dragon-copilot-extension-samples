@@ -130,7 +130,7 @@ public static class Program
     /// <param name="output">Where to write progress and results.</param>
     /// <param name="tokenProvider">Supplies the access token, or null to submit without one.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
-    /// <returns>Zero when the draft report is stored, or was already stored; one otherwise.</returns>
+    /// <returns>Zero when the draft report is stored, or was already stored; one otherwise, including when the run is cancelled.</returns>
     public static Task<int> RunAsync(
         SampleSettings settings,
         string payloadPath,
@@ -150,7 +150,7 @@ public static class Program
     /// <param name="tokenProvider">Supplies the access token, or null to submit without one.</param>
     /// <param name="createHandler">Creates the handler requests are sent through, or null for the simulated endpoint.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
-    /// <returns>Zero when the draft report is stored, or was already stored; one otherwise.</returns>
+    /// <returns>Zero when the draft report is stored, or was already stored; one otherwise, including when the run is cancelled.</returns>
     internal static async Task<int> RunAsync(
         SampleSettings settings,
         string payloadPath,
@@ -170,6 +170,7 @@ public static class Program
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            // Ctrl+C cancels whichever step is running: loading the payload, acquiring the token or submitting.
             await output.WriteLineAsync("Cancelled.").ConfigureAwait(false);
             return 1;
         }
