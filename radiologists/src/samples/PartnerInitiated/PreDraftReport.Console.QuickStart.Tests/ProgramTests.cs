@@ -276,18 +276,6 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
-    public async Task ARunCancelledBeforeItStartsReportsCancelled()
-    {
-        using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
-
-        var exitCode = await Program.RunAsync(ShippedSettings(), BundledPayload, AppContext.BaseDirectory, _output, null, cancellation.Token);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Cancelled.", Output, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task ARunCancelledWhileWaitingForAResponseReportsCancelled()
     {
         using var cancellation = new CancellationTokenSource();
@@ -309,6 +297,32 @@ public sealed class ProgramTests : IDisposable
     public async Task MainThrowsWhenArgsIsNull()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => Program.Main(null!));
+    }
+
+    [Fact]
+    public async Task CancellingWhileTheReportIsSubmittedExitsCleanly()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        var exitCode = await Program.RunAsync(
+            ShippedSettings(), BundledPayload, AppContext.BaseDirectory, _output, new CancellingTokenProvider(cancellation), cancellation.Token);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Submitting", Output, StringComparison.Ordinal);
+        Assert.EndsWith("Cancelled.", Output.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CancellingWhileThePayloadLoadsExitsCleanly()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var exitCode = await Program.RunAsync(
+            ShippedSettings(), BundledPayload, AppContext.BaseDirectory, _output, null, cancellation.Token);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("Cancelled.", Output.Trim());
     }
 
     private SampleSettings ShippedSettings()
@@ -371,5 +385,17 @@ public sealed class ProgramTests : IDisposable
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             respond(cancellationToken);
+    }
+
+    /// <summary>
+    /// Cancels the run while handing out the token, as Ctrl+C would, so the submit that follows sees a cancelled token.
+    /// </summary>
+    private sealed class CancellingTokenProvider(CancellationTokenSource cancellation) : ITokenProvider
+    {
+        public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
+        {
+            await cancellation.CancelAsync();
+            return "test-token";
+        }
     }
 }
