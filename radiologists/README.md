@@ -8,7 +8,6 @@ Welcome! This section contains sample code and documentation for building **Drag
 
 - [Dragon Copilot Extension Samples](#dragon-copilot-radiologists-extension-samples)
     - [📝 Overview](#-overview)
-    - [Relevance filtering](#relevance-filtering)
     - [🚀 Getting Started](#-getting-started)
     - [🛠️ Tools](#️-tools)
 
