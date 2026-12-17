@@ -61,7 +61,7 @@ share one manifest: [`extension.yaml`](./extension.yaml). It declares the
 (`http://localhost:5080/v1/process`), and it's what you register with Dragon
 Copilot so it can call your extension. Update `endpoint` and `auth.tenantId` for
 your deployment, along with `name`, `description`, `version`, and the optional
-`relevanceFilteringCriteria`, or regenerate it with the CLI:
+[`relevanceFilteringCriteria`](../../../README.md#relevance-filtering), or regenerate it with the CLI:
 
 ```bash
 dragon-copilot radiologists generate --template quality-check
