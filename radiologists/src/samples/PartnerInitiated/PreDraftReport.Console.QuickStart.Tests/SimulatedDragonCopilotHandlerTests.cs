@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +20,7 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
 
     private const string Manifest = """
         name: sampleRadiologyExtension
-        version: 0.0.1
+        version: 1.0.0
         auth:
           tenantId: 00000000-0000-0000-0000-000000000000
         tools:
@@ -306,6 +307,108 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
         Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
     }
 
+    [Fact]
+    public async Task PropertyNamesAreCaseSensitive()
+    {
+        using var client = CreateClient();
+        var body = ValidBody();
+        var draftReport = body["draftReport"];
+        body.Remove("draftReport");
+        body["DraftReport"] = draftReport;
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal(
+            ["The JSON property 'DraftReport' isn't defined by the request schema. Property names are case-sensitive. Path: $.DraftReport."],
+            errors["$.DraftReport"]);
+        Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
+    }
+
+    [Theory]
+    [InlineData("$schema")]
+    [InlineData("extensionVersion")]
+    public async Task ARequestPropertyTheSchemaDoesNotDefineReturnsBadRequest(string name)
+    {
+        using var client = CreateClient();
+        var body = ValidBody();
+        body[name] = "1.0.0";
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal(
+            [$"The JSON property '{name}' isn't defined by the request schema. Property names are case-sensitive. Path: $.{name}."],
+            errors[$"$.{name}"]);
+    }
+
+    [Theory]
+    [InlineData("draftReport.identifier", "null", "$.draftReport.identifier")]
+    [InlineData("draftReport.category", "null", "$.draftReport.category")]
+    [InlineData("draftReport.imagingStudy.bodyParts", "[null]", "$.draftReport.imagingStudy.bodyParts[0]")]
+    [InlineData("draftReport.imagingStudyPriors", "[null]", "$.draftReport.imagingStudyPriors[0]")]
+    [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": null, "imageQualityScore": 0.9 }""", "$.draftReport.qualityMetrics.overallConfidenceScore")]
+    [InlineData("draftReport.reportContent.structuredReport.sections", "[null]", "$.draftReport.reportContent.structuredReport.sections[0]")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.codes", "[null]", "$.draftReport.reportContent.structuredReport.sections[0].codes[0]")]
+    public async Task ANullValueReturnsBadRequest(string path, string json, string jsonPath)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent[name] = JsonNode.Parse(json);
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal([$"The JSON value can't be null. Path: {jsonPath}."], errors[jsonPath]);
+        Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
+    }
+
+    [Theory]
+    [InlineData("draftReport", "DraftReport", "The DraftReport field is required.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.aiGenerated", "DraftReport.ReportContent.StructuredReport.Sections[0].AiGenerated", "The AiGenerated field is required.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.aiConfidence", "DraftReport.ReportContent.StructuredReport.Sections[0].AiConfidence", "The AiConfidence field is required.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.sectionOrder", "DraftReport.ReportContent.StructuredReport.Sections[0].SectionOrder", "The SectionOrder field is required.")]
+    public async Task AMissingRequiredPropertyReturnsBadRequest(string path, string key, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent.Remove(name);
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal([message], errors[key]);
+    }
+
+    [Theory]
+    [InlineData("version", "\"1.2\"", "Version", "The Version must be in x.y.z form.")]
+    [InlineData("version", "\" 1.0.0\"", "Version", "The Version must be in x.y.z form.")]
+    [InlineData("version", "\"\u0661.\u0662.\u0663\"", "Version", "The Version must be in x.y.z form.")]
+    [InlineData("manifestName", "\" sampleRadiologyExtension \"", "ManifestName", "The ManifestName must be camelCase and contain only letters and digits.")]
+    [InlineData("toolName", "\"preDraftReportGeneratorTool \"", "ToolName", "The ToolName must be camelCase and contain only letters and digits.")]
+    [InlineData("draftReport.reportContent.format", "\"free_text\"", "DraftReport.ReportContent.Format", "The Format field does not equal any of the values specified in AllowedValuesAttribute.")]
+    [InlineData("draftReport.imagingStudyPriors", """[{ "modality": "CR" }]""", "DraftReport.ImagingStudyPriors[0].StudyUid", "The StudyUid field is required.")]
+    [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": 0.5 }""", "DraftReport.QualityMetrics.ImageQualityScore", "The ImageQualityScore field is required.")]
+    [InlineData("draftReport.qualityMetrics", """{ "imageQualityScore": 1.5 }""", "DraftReport.QualityMetrics.ImageQualityScore", "The field ImageQualityScore must be between 0 and 1.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.codes", """[{ "system": "Unknown", "code": "1", "display": "Example" }]""", "DraftReport.ReportContent.StructuredReport.Sections[0].Codes[0].System", "The System field does not equal any of the values specified in AllowedValuesAttribute.")]
+    public async Task AnInvalidValueReturnsBadRequest(string path, string json, string key, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent[name] = JsonNode.Parse(json);
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal([message], errors[key]);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("{ not json")]
@@ -415,6 +518,21 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
         body["offerId"] = "202";
         body["planId"] = "303";
         return body;
+    }
+
+    // Finds the object holding the last segment of a dotted path; numeric segments index into arrays.
+    private static (JsonObject Parent, string Name) Locate(JsonObject body, string path)
+    {
+        var segments = path.Split('.');
+        JsonNode node = body;
+        foreach (var segment in segments[..^1])
+        {
+            node = int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                ? node[index]!
+                : node[segment]!;
+        }
+
+        return (node.AsObject(), segments[^1]);
     }
 
     private static JsonObject ValidBody() => JsonNode.Parse("""
