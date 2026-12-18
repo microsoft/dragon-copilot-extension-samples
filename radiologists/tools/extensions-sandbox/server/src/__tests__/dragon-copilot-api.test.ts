@@ -871,6 +871,20 @@ describe('Simulated environment settings', () => {
     expect((await cleared.json()).storedResultCount).toBe(0);
   });
 
+  it('say on a clear which captured requests it covers, so they are not polled again', async () => {
+    const clear = async () =>
+      (await (await fetch(`${baseUrl}/api/simulated-environment/stored-results`, { method: 'DELETE' })).json()).clearedThrough;
+    const { runId } = sessionStore.partnerRuns.active()!;
+    expect(await clear()).toEqual({ runId, sequence: 0 });
+
+    await expectStored(await submit());
+    await submit();
+    expect(await clear()).toEqual({ runId, sequence: 2 });
+
+    sessionStore.partnerRuns.clear();
+    expect(await clear()).toBeNull();
+  });
+
   it('lose their stored results, but keep their values, on Reset Session', async () => {
     expect((await putEnvironment({ orders: ['ACC-0000001', 'ACC-0000002'] })).status).toBe(200);
     await expectStored(await submit());

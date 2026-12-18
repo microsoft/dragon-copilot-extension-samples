@@ -181,10 +181,15 @@ describe('SimulatedEnvironmentSettings', () => {
 
   it('offers Clear stored results while the Requests received panel lists requests, and reports the clear', async () => {
     environment = { ...stored, storedResultCount: 0 };
+    const serve = fetchMock.getMockImplementation()!;
+    const clearedThrough = { runId: 'partner-test', sequence: 2 };
+    fetchMock.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE' ? json({ ...stored, storedResultCount: 0, clearedThrough }) : serve(input, init));
     const onStoredResultsCleared = vi.fn();
     renderSettings({ requestCount: 2, onStoredResultsCleared });
     fireEvent.click(await screen.findByText('Clear stored results'));
     await waitFor(() => expect(onStoredResultsCleared).toHaveBeenCalledTimes(1));
+    expect(onStoredResultsCleared).toHaveBeenCalledWith(clearedThrough);
   });
 
   it('keeps the Requests received panel when clearing stored results fails', async () => {

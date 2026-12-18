@@ -483,6 +483,32 @@ describe('TestingPanel partner-initiated capture', () => {
     expect(screen.getByRole('region', { name: 'AI draft' })).toBeInTheDocument();
   });
 
+  it('does not add back a request answered between the last poll and Clear stored results', async () => {
+    captured = [stored(1)];
+    await renderPanel();
+    await startCapturing();
+    await nextPoll();
+    await waitFor(() => expect(panelAnnouncement()).toHaveTextContent(/^1 request received$/));
+
+    const serve = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input) === '/api/simulated-environment/stored-results' && init?.method === 'DELETE'
+        ? json({ ...simulatedEnvironment, clearedThrough: { runId: 'partner-test', sequence: captured.length } })
+        : serve(input, init));
+    // Answered after the last poll, so only the sandbox has it when the stored results are cleared.
+    captured = [...captured, alreadyStored(2)];
+    fireEvent.click(screen.getByRole('tab', { name: 'Setup' }));
+    fireEvent.click(await screen.findByText('Clear stored results'));
+    await waitFor(() => expectEmptyPanel());
+
+    await nextPoll();
+    expectEmptyPanel();
+    captured = [...captured, stored(3)];
+    await nextPoll();
+    await waitFor(() => expect(requestsDropdown()).toHaveTextContent(entryText(1, captured[2], '200 OK')));
+    expect(panelAnnouncement()).toHaveTextContent(/^1 request received$/);
+  });
+
   it('switches Setup to the capability and tool of the request picked in the panel', async () => {
     const serve = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (input, init) => {

@@ -19,7 +19,7 @@ import { SimulatedEnvironmentSettings } from './SimulatedEnvironmentSettings';
 import { describeOutcome, formatReceivedTime } from './captureText';
 import { usePartnerInitiatedTest } from '../hooks/usePartnerInitiatedTest';
 import type { CapturePhase } from '../hooks/usePartnerInitiatedTest';
-import type { CapturedRequest, ExecuteErrorDetails, ExecuteResult, ValidationResult } from '../types/testing';
+import type { CaptureWatermark, CapturedRequest, ExecuteErrorDetails, ExecuteResult, ValidationResult } from '../types/testing';
 import { PARTNER_INITIATED } from '../types/manifest';
 import type { ToolType } from '../types/manifest';
 import './ValidationResults.css';
@@ -232,7 +232,9 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     manifestInfo, manifestRevision, capability: selectedCapability, toolName: selectedTool,
     onRequest: handleCapturedRequest,
   });
-  const { start: startPartnerTest, cancel: cancelPartnerTest, clear: clearPartnerTest } = partnerTest;
+  const {
+    start: startPartnerTest, cancel: cancelPartnerTest, clear: clearPartnerTest, skipThrough: skipPartnerRequestsThrough,
+  } = partnerTest;
 
   /**
    * Shows a panel entry and points Setup at its capability and tool, restoring a contract run's inputs.
@@ -273,11 +275,13 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     selectedCapability, selectedTool, capabilities, tools]);
 
   /** After Clear stored results: empties the panel and the tabs. Listening carries on. */
-  const handleStoredResultsCleared = useCallback(() => {
+  const handleStoredResultsCleared = useCallback((clearedThrough: CaptureWatermark | null) => {
+    // The requests answered before the clear would otherwise come back on the next poll.
+    if (clearedThrough) skipPartnerRequestsThrough(clearedThrough);
     clearRequestEntries();
     clearedGeneration.current = panelGeneration.current;
     clearShownResult();
-  }, [clearRequestEntries, clearShownResult]);
+  }, [skipPartnerRequestsThrough, clearRequestEntries, clearShownResult]);
 
   // Load capabilities when manifest is loaded
   useEffect(() => {

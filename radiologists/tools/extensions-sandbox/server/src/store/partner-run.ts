@@ -68,6 +68,11 @@ export class PartnerRunStore {
     return this.run && { runId: this.run.public.runId, tool: this.run.tool };
   }
 
+  /** Gets the open capture's last recorded sequence number (0 before any request), or null when none is open. */
+  lastRecorded(): { runId: string; sequence: number } | null {
+    return this.run && { runId: this.run.public.runId, sequence: this.run.public.count };
+  }
+
   /**
    * Records a request in the capture.
    * @returns The recorded request, or null when the capture was stopped or replaced while the

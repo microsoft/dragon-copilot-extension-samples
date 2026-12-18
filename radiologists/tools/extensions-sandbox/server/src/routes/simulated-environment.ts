@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { sessionStore } from '../store/session.js';
 import { parseSimulatedEnvironmentSettings, simulatedEnvironment } from '../store/simulated-environment.js';
 
 /** Reads and changes the customer environment the simulated Dragon Copilot endpoint answers for. */
@@ -28,5 +29,7 @@ simulatedEnvironmentRouter.put('/', (req, res) => {
 
 simulatedEnvironmentRouter.delete('/stored-results', (_req, res) => {
   simulatedEnvironment.clearStoredResults();
-  res.json(view());
+  // Submissions are stored and recorded in the same step, so the capture's count is exact here. The
+  // client skips the requests up to it, so one answered before the clear can't come back on a later poll.
+  res.json({ ...view(), clearedThrough: sessionStore.partnerRuns.lastRecorded() });
 });

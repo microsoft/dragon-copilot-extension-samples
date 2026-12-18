@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, Input, Link, Switch, Textarea } from '@fluentui/react-components';
 import { CopyRegular } from '@fluentui/react-icons';
+import type { CaptureWatermark } from '../types/testing';
 
 /** The customer environment the sandbox's simulated Dragon Copilot endpoint answers for. */
 interface SimulatedEnvironment {
@@ -31,6 +32,14 @@ function isSimulatedEnvironment(value: unknown): value is SimulatedEnvironment {
   const candidate = value as SimulatedEnvironment | null;
   return typeof candidate === 'object' && candidate !== null
     && typeof candidate.submissionPath === 'string' && Array.isArray(candidate.orders);
+}
+
+/** The watermark a clear of the stored results returns, or null when it has none. */
+function clearedThroughOf(cleared: unknown): CaptureWatermark | null {
+  const watermark = (cleared as { clearedThrough?: Partial<CaptureWatermark> | null } | null)?.clearedThrough;
+  return typeof watermark?.runId === 'string' && typeof watermark.sequence === 'number'
+    ? { runId: watermark.runId, sequence: watermark.sequence }
+    : null;
 }
 
 function toDraft(environment: SimulatedEnvironment): Draft {
@@ -70,8 +79,11 @@ interface Props {
   refreshKey?: number;
   /** How many requests the Requests received panel lists. Clear stored results shows while there are any. */
   requestCount?: number;
-  /** Called after the stored results are cleared, so the panel and the tabs can be emptied too. */
-  onStoredResultsCleared?: () => void;
+  /**
+   * Called after the stored results are cleared, so the panel and the tabs can be emptied too. Gets the
+   * open capture's last recorded request at the clear, or null when the sandbox wasn't listening.
+   */
+  onStoredResultsCleared?: (clearedThrough: CaptureWatermark | null) => void;
 }
 
 /**
@@ -160,7 +172,7 @@ export function SimulatedEnvironmentSettings({ refreshKey = 0, requestCount = 0,
 
   const clearStoredResults = () => void apply(async () => {
     const cleared = await callApi('DELETE', '/api/simulated-environment/stored-results');
-    onStoredResultsCleared?.();
+    onStoredResultsCleared?.(clearedThroughOf(cleared));
     return cleared;
   }, false);
 

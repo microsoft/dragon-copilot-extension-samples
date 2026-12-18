@@ -51,3 +51,9 @@ export interface CapturedRequest extends PartnerInitiatedResult {
   /** The path the request was sent to. */
   path: string;
 }
+
+/** The last request a capture had recorded, for example when the stored results were cleared. */
+export interface CaptureWatermark {
+  runId: string;
+  sequence: number;
+}

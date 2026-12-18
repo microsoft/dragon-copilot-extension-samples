@@ -199,6 +199,26 @@ describe('usePartnerInitiatedTest', () => {
     expect(result.current.phase).toBe('idle');
   });
 
+  it('skips the requests up to a watermark, even from a poll already in flight', async () => {
+    const { result, onRequest } = await startCapture();
+    act(() => result.current.skipThrough({ runId: 'another-run', sequence: 5 }));
+    serve([captured(1)]);
+    await tick();
+    expect(onRequest.mock.calls.map(([request]) => request.sequence)).toEqual([1]);
+
+    let resolvePoll!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { resolvePoll = resolve; }));
+    await tick();
+    act(() => result.current.skipThrough({ runId: capture.runId, sequence: 3 }));
+    await act(async () => { resolvePoll(json({ ...capture, count: 3, requests: [captured(2), captured(3)] })); });
+    expect(onRequest).toHaveBeenCalledTimes(1);
+
+    serve([captured(1), captured(2), captured(3), captured(4)]);
+    await tick();
+    expect(onRequest.mock.calls.map(([request]) => request.sequence)).toEqual([1, 4]);
+    expect(polls().at(-1)).toBe(`${runPath}?after=3`);
+  });
+
   it('reports a start failure without capturing', async () => {
     fetchMock.mockResolvedValue(json({ error: 'No manifest loaded.' }, 400));
     const { result } = renderHook(() => usePartnerInitiatedTest({ ...options, onRequest: vi.fn() }));

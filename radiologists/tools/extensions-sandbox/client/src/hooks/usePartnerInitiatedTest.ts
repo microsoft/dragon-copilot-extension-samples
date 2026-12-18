@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CapturedRequest } from '../types/testing';
+import type { CaptureWatermark, CapturedRequest } from '../types/testing';
 
 const POLL_INTERVAL_MS = 1000;
 const RUNS_PATH = '/api/manifest/partner-initiated';
@@ -109,6 +109,15 @@ export function usePartnerInitiatedTest({ manifestInfo, manifestRevision, capabi
     setError(null);
   }, [end]);
 
+  /**
+   * Stops reporting the active capture's requests up to the watermark, including any a poll in flight
+   * returns, because each poll only reports requests after the last sequence seen.
+   */
+  const skipThrough = useCallback(({ runId, sequence }: CaptureWatermark) => {
+    const capture = active.current;
+    if (capture?.runId === runId) capture.lastSequence = Math.max(capture.lastSequence, sequence);
+  }, []);
+
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -198,5 +207,6 @@ export function usePartnerInitiatedTest({ manifestInfo, manifestRevision, capabi
     start,
     cancel,
     clear,
+    skipThrough,
   };
 }
