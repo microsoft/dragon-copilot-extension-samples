@@ -116,11 +116,13 @@ export class DraftReportResultStore {
       toolName: result.toolName,
       draftReport: result.draftReport,
     });
+    // The tool name is the manifest's, as submit resolved it, so tools whose names differ only in
+    // case keep separate drafts.
     const key = JSON.stringify([
       environmentKey(result.environmentId),
       result.partnerTenantId.toLowerCase(),
       result.extensionName.toLowerCase(),
-      result.toolName.toLowerCase(),
+      result.toolName,
       result.accessionNumber,
     ]);
 

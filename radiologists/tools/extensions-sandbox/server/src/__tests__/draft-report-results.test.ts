@@ -192,6 +192,25 @@ describe('Draft report retrieve simulation', () => {
     expect(JSON.parse(outputs[0].output).draftReport.identifier).toBe('replacement-draft');
   });
 
+  it('keeps a draft per tool when two tools differ only in case', async () => {
+    const manifest = structuredClone(partnerManifest);
+    const upper = manifest.tools[0];
+    const lower = { ...structuredClone(upper), name: upper.name.toLowerCase() };
+    manifest.tools.push(lower);
+    sessionStore.setManifest(manifest);
+    sessionStore.partnerRuns.start(upper);
+
+    expect((await submit(ingestExample)).status).toBe(200);
+    expect((await submit(example((request) => {
+      request.toolName = lower.name;
+      request.draftReport.identifier = 'lowercase-tool-draft';
+    }))).status).toBe(200);
+
+    const outputs = (await retrieve('ACC-0000001')).capabilityExecutionResults.outputs;
+    expect(outputs.map((output: { aiModelsInformation: { aiModelName: string }[] }) => output.aiModelsInformation[0].aiModelName))
+      .toEqual([upper.name, lower.name]);
+  });
+
   it('keeps results and identifiers per environment', async () => {
     expect((await submit(ingestExample)).status).toBe(200);
     simulatedEnvironment.setSettings({ ...simulatedEnvironment.getSettings(), environmentId: OTHER_ENVIRONMENT_ID });
