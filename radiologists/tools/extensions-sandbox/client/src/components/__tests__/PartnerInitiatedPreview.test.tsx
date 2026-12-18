@@ -11,7 +11,8 @@ const example = JSON.parse(readFileSync(
 ));
 const validResult = {
   status: 200,
-  rawBody: example.draftReport,
+  rawBody: example,
+  draftReportPreview: example.draftReport.reportContent.structuredReport,
   validation: { valid: true },
 };
 
@@ -26,13 +27,7 @@ function sectionText(node: Element) {
 }
 
 function resultWithSections(sections: unknown[], format = 'plain_text') {
-  return {
-    ...validResult,
-    rawBody: {
-      ...example.draftReport,
-      reportContent: { format: 'structured_report', structuredReport: { format, sections } },
-    },
-  };
+  return { ...validResult, draftReportPreview: { format, sections } };
 }
 
 describe('PartnerInitiatedPreview', () => {
@@ -73,15 +68,20 @@ describe('PartnerInitiatedPreview', () => {
     expect(container.querySelector('.dc-preview-json')).toBeNull();
   });
 
-  it('renders the draft report from a full ingest envelope without showing envelope metadata', () => {
+  it('renders the report the endpoint bound, not the raw body', () => {
+    // Dragon Copilot binds the last of two draftReport properties that differ only in case.
+    const bound = section('impression', 'Bound impression.', 1);
+    const rawBody = {
+      ...example,
+      DRAFTREPORT: { ...example.draftReport, reportContent: { format: 'structured_report', structuredReport: { format: 'plain_text', sections: [bound] } } },
+    };
     const { container } = render(
-      <DragonCopilotPreview toolType="partnerInitiated" result={{ ...validResult, rawBody: example }} />,
+      <DragonCopilotPreview toolType="partnerInitiated" result={{ ...resultWithSections([bound]), rawBody }} />,
     );
     const draft = screen.getByRole('region', { name: 'AI draft' });
-    expect(within(draft).getByText('No acute cardiopulmonary abnormality.')).toBeVisible();
+    expect(within(draft).getByText('Bound impression.')).toBeVisible();
+    expect(draft).not.toHaveTextContent('No acute cardiopulmonary abnormality.');
     expect(draft).not.toHaveTextContent(example.manifestName);
-    expect(draft).not.toHaveTextContent(example.toolName);
-    expect(draft).not.toHaveTextContent(example.draftReport.identifier);
     expect(container.querySelector('.dc-preview-json')).toBeNull();
   });
 
@@ -167,22 +167,6 @@ describe('PartnerInitiatedPreview', () => {
     expect(within(impression).getByText('Confidence 0%')).toBeVisible();
   });
 
-  it('displays numbers written as strings, which the endpoint accepts', () => {
-    const { container } = render(
-      <DragonCopilotPreview
-        toolType="partnerInitiated"
-        result={resultWithSections([
-          { ...section('impression', 'Quoted impression', 1), aiConfidence: '0.9', sectionOrder: '2' },
-          { ...section('findings', 'Quoted findings', 1), sectionOrder: '1' },
-        ])}
-      />,
-    );
-    const [findings, impression] = [...container.querySelectorAll<HTMLElement>('.dc-ai-draft-section')];
-    expect(sectionText(findings)).toContain('Quoted findings');
-    expect(sectionText(impression)).toContain('Quoted impression');
-    expect(within(impression).getByText('Confidence 90%')).toHaveAttribute('title', 'aiConfidence: 0.9');
-  });
-
   it.each([400, 413, 415, 422, 500])('does not display a rejected body for HTTP %s', (status) => {
     const { container } = render(
       <DragonCopilotPreview toolType="partnerInitiated" result={{ ...validResult, status }} />,
@@ -199,16 +183,16 @@ describe('PartnerInitiatedPreview', () => {
   });
 
   it.each([
-    { ...validResult, rawBody: { manifestName: example.manifestName, toolName: example.toolName } },
-    { ...validResult, rawBody: { ...example, draftReport: 'not a report' } },
-    { ...validResult, rawBody: '<html>Not JSON</html>' },
+    { ...validResult, draftReportPreview: undefined },
+    { ...validResult, draftReportPreview: 'not a report' },
+    { ...validResult, draftReportPreview: { format: 'plain_text' } },
     resultWithSections([section('findings', 'Unsupported encoding', 1)], 'html'),
     resultWithSections([{ name: 'findings', content: 'Missing order' }]),
     resultWithSections([section('findings', 'Invalid order', 0)]),
     resultWithSections([{ name: 'findings', content: 'Missing confidence', aiGenerated: true, sectionOrder: 1 }]),
     resultWithSections([section('findings', 'Confidence above 1', 1, true, 1.5)]),
     resultWithSections([section('findings', 'Negative confidence', 1, true, -0.1)]),
-    resultWithSections([{ ...section('findings', 'Empty confidence', 1), aiConfidence: '' }]),
+    resultWithSections([{ ...section('findings', 'Quoted confidence', 1), aiConfidence: '0.9' }]),
     resultWithSections([section('findings', 'Valid section', 1), null]),
   ])('does not display incomplete or unrecognized reports', (result) => {
     render(<DragonCopilotPreview toolType="partnerInitiated" result={result} />);

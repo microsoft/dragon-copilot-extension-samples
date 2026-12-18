@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ManifestTool } from '../schemas/manifest.schema.js';
+import type { StructuredReportPreview } from '../services/draft-report-submission/request-binder.js';
 import type { ValidationResult } from '../services/validation.js';
 
 /** The most requests a capture keeps. Older ones are dropped, but still counted. */
@@ -17,6 +18,11 @@ export interface PartnerRunResult {
   rawBody: unknown;
   /** The response body, parsed as JSON when there is one. */
   responseBody?: unknown;
+  /**
+   * The structured report as the endpoint bound it, which the preview shows instead of reading the raw
+   * body. Absent when the body didn't bind or a section is null.
+   */
+  draftReportPreview?: StructuredReportPreview;
   validation: ValidationResult;
 }
 

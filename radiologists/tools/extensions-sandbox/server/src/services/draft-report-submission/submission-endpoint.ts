@@ -7,7 +7,7 @@ import type { ExtensionManifest } from '../../schemas/manifest.schema.js';
 import type { SimulatedEnvironment, SubmissionReason, SubmissionStep } from '../../store/simulated-environment.js';
 import { SUBMISSION_STEPS } from '../../store/simulated-environment.js';
 import type { ValidationCheck } from '../validation.js';
-import { bindDraftReportRequest } from './request-binder.js';
+import { bindDraftReportRequest, type StructuredReportPreview } from './request-binder.js';
 
 export interface SubmissionRequest {
   /** The customer tenant ID from the URL, decoded. */
@@ -26,6 +26,8 @@ export interface SubmissionResponse {
   body: string;
   /** What happened, step by step, for the sandbox's Results tab. */
   checks: ValidationCheck[];
+  /** The structured report as bound, for the sandbox's preview. Absent when the body didn't bind or it can't be shown. */
+  draftReportPreview?: StructuredReportPreview;
 }
 
 const CONTENT_TYPE_CHECK = 'Content-Type is JSON';
@@ -210,6 +212,7 @@ export function handleSubmission(
   }
   const warning = versionWarning(submission.aiModelVersion);
   checks.push(warning ? { check: VALID_REQUEST_CHECK, passed: true, warning } : { check: VALID_REQUEST_CHECK, passed: true });
+  const preview = submission.reportPreview ? { draftReportPreview: submission.reportPreview } : {};
 
   const outcome = environment.submit(submission, manifest);
   const failedStep = outcome.status === 200 ? undefined : outcome.step;
@@ -221,10 +224,11 @@ export function handleSubmission(
         contentType: 'application/json',
         body: JSON.stringify({ message: outcome.status === 404 ? 'Resource not found.' : 'Request could not be processed.', reason: outcome.reason }),
         checks,
+        ...preview,
       };
     }
     checks.push({ check: STEP_CHECKS[step], passed: true });
   }
   checks.push({ check: STORED_CHECK, passed: true });
-  return { status: 200, body: '', checks };
+  return { status: 200, body: '', checks, ...preview };
 }

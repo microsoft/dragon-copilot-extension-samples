@@ -183,7 +183,9 @@ Server-Sent Events (SSE). The draft report schemas in `radiologists/partner-init
 are synced into the server before dev/build/test and packaged with the built server.
 After a successful submission, **Dragon Copilot Preview** displays an **AI draft** card
 with the submitted sections sorted by `sectionOrder`, uppercase section labels,
-and AI/third-party disclaimers. Each section shows whether it is AI-generated
+and AI/third-party disclaimers. The sections are read as the endpoint bound them, so
+property names in another case and repeated properties show what Dragon Copilot stores.
+Each section shows whether it is AI-generated
 (`aiGenerated`) and its confidence (`aiConfidence`, as a percentage; hover for the
 raw value). A `title` section appears without a label; no
 title or clinical content is inferred from study metadata. Both `plain_text`

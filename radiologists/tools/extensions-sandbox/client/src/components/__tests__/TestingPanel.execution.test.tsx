@@ -107,10 +107,11 @@ function capturedRequest(
   };
 }
 
-const stored = (sequence: number, rawBody: unknown = example) => capturedRequest(sequence, {
+const stored = (sequence: number, rawBody = example) => capturedRequest(sequence, {
   status: 200,
   statusText: 'OK',
   rawBody,
+  draftReportPreview: rawBody.draftReport.reportContent.structuredReport,
   validation: validation([{ check: 'Draft report stored', passed: true }]),
 });
 

@@ -14,33 +14,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const ENVELOPE_KEYS = ['draftReport', 'manifestName', 'toolName'];
-
-/** Mirrors the server: a body with any ingest-envelope key is an envelope, and its draftReport is the output. */
-function unwrapDraftReport(body: unknown): unknown {
-  if (!isRecord(body)) return body;
-  const isEnvelope = ENVELOPE_KEYS.some((key) => Object.prototype.hasOwnProperty.call(body, key));
-  return isEnvelope ? body.draftReport : body;
-}
-
-/**
- * Reads a JSON number, or a number written as a string such as "0.9", which Dragon Copilot and the
- * server's binder also accept. The server has already checked the string's format by this point.
- */
-function displayNumber(value: unknown): number | undefined {
-  const number = typeof value === 'string' && value !== '' && value.trim() === value ? Number(value) : value;
-  return typeof number === 'number' && Number.isFinite(number) ? number : undefined;
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function toDraftSection(value: unknown): DraftSection | null {
   if (!isRecord(value)) return null;
-  const aiConfidence = displayNumber(value.aiConfidence);
-  const sectionOrder = displayNumber(value.sectionOrder);
+  const { aiConfidence, sectionOrder } = value;
   if (typeof value.name !== 'string' || !/^[a-z][a-z_]*$/.test(value.name)
     || typeof value.content !== 'string'
     || typeof value.aiGenerated !== 'boolean'
-    || aiConfidence === undefined || aiConfidence < 0 || aiConfidence > 1
-    || sectionOrder === undefined || !Number.isInteger(sectionOrder) || sectionOrder < 1) {
+    || !isNumber(aiConfidence) || aiConfidence < 0 || aiConfidence > 1
+    || !isNumber(sectionOrder) || !Number.isInteger(sectionOrder) || sectionOrder < 1) {
     return null;
   }
   return { name: value.name, content: value.content, sectionOrder, aiGenerated: value.aiGenerated, aiConfidence };
@@ -75,12 +60,11 @@ export function buildDraftReportPreview(result: unknown): DraftReportPreview | n
     };
   }
 
-  const body = unwrapDraftReport(result.rawBody);
-  const content = isRecord(body) ? body.reportContent : undefined;
-  const report = isRecord(content) ? content.structuredReport : undefined;
+  // The server's bound values, not the raw body: Dragon Copilot matches names ignoring case and keeps
+  // the last of repeated properties, which reading the raw JSON here wouldn't.
+  const report = result.draftReportPreview;
   const sections = isRecord(report) && Array.isArray(report.sections) ? report.sections.map(toDraftSection) : null;
-  if (!isRecord(content) || content.format !== 'structured_report'
-    || !isRecord(report) || (report.format !== 'plain_text' && report.format !== 'markdown')
+  if (!isRecord(report) || (report.format !== 'plain_text' && report.format !== 'markdown')
     || sections === null || !sections.every(isDraftSection)) {
     return {
       kind: 'error',

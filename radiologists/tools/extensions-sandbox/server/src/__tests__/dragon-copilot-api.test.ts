@@ -90,6 +90,15 @@ function withExample(change: (body: any) => void): unknown {
   return body;
 }
 
+/** The value with every property name's first letter upper case, as .NET names properties. */
+function pascalCase(value: unknown): unknown {
+  return Array.isArray(value)
+    ? value.map(pascalCase)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key[0].toUpperCase() + key.slice(1), pascalCase(item)]))
+      : value;
+}
+
 function submit(
   body: unknown = example,
   options: { path?: string; contentType?: string | null; headers?: Record<string, string> } = {},
@@ -456,11 +465,6 @@ describe('Simulated Dragon Copilot endpoint: validation', () => {
   });
 
   it('ignores unknown properties and matches property names ignoring case', async () => {
-    const pascalCase = (value: unknown): unknown => Array.isArray(value)
-      ? value.map(pascalCase)
-      : value && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key[0].toUpperCase() + key.slice(1), pascalCase(item)]))
-        : value;
     await expectStored(await submit({ ...(pascalCase(example) as object), extra: { nested: [1, null] } }));
   });
 
@@ -617,6 +621,36 @@ describe('Run Test for partnerInitiated tools', () => {
       'Extension installed', 'Tool declared', 'Result not already stored', 'Order found', 'Draft report stored',
     ]);
     expect(sessionStore.getValidationResults()).toEqual([request.validation]);
+  });
+
+  it('records the structured report as bound, for the preview', async () => {
+    const sentSections = example.draftReport.reportContent.structuredReport.sections;
+    const preview = (impression: string) => ({
+      format: 'plain_text',
+      sections: sentSections.map(({ name, content, aiGenerated, aiConfidence, sectionOrder }: any) => (
+        { name, content: name === 'impression' ? impression : content, sectionOrder, aiGenerated, aiConfidence })),
+    });
+    const sent = sentSections[1].content;
+    const run = await start();
+    await expectStored(await submit(example));
+    // Names in another case, and numbers written as strings, bind to the same values.
+    simulatedEnvironment.clearStoredResults();
+    await expectStored(await submit(pascalCase(withExample((body) => {
+      body.draftReport.reportContent.structuredReport.sections[0].aiConfidence = '0.95';
+      body.draftReport.reportContent.structuredReport.sections[0].sectionOrder = '1';
+    }))));
+    // With a property repeated in another case, the last one is bound and shown.
+    simulatedEnvironment.clearStoredResults();
+    const last = withExample((body) => { body.draftReport.reportContent.structuredReport.sections[1].content = 'Bound impression.'; }) as any;
+    await expectStored(await submit(`${JSON.stringify(example).slice(0, -1)},"DRAFTREPORT":${JSON.stringify(last.draftReport)}}`));
+    // A null section is stored, but there's nothing to preview.
+    simulatedEnvironment.clearStoredResults();
+    await expectStored(await submit(withExample((body) => { body.draftReport.reportContent.structuredReport.sections.push(null); })));
+    await errorsOf(await submit(withExample((body) => { delete body.draftReport.reportContent; })));
+
+    expect((await poll(run)).requests.map((request) => request.draftReportPreview)).toEqual([
+      preview(sent), preview(sent), preview('Bound impression.'), undefined, undefined,
+    ]);
   });
 
   it('records a rejected submission with a failed check for each error key', async () => {

@@ -36,10 +36,24 @@ export interface ValidationResult {
   timestamp: string;
 }
 
+/** A draft report's structured report, as the simulated endpoint bound it. */
+export interface StructuredReportPreview {
+  format: string;
+  sections: {
+    name: string;
+    content: string;
+    sectionOrder: number;
+    aiGenerated: boolean;
+    aiConfidence: number;
+  }[];
+}
+
 export interface PartnerInitiatedResult extends ExecuteResult {
   validation: ValidationResult;
   /** The body of the simulated endpoint's response, when it had one. */
   responseBody?: unknown;
+  /** The structured report the preview shows. Absent when the request didn't bind or a section is null. */
+  draftReportPreview?: StructuredReportPreview;
 }
 
 /** A request the simulated Dragon Copilot endpoint answered while the sandbox was capturing. */

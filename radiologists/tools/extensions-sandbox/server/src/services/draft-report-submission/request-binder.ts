@@ -210,6 +210,21 @@ const DraftReportRequestModel = typeModel('DraftReportIngestRequest', [
   DRAFT_REPORT,
 ]);
 
+/** A structured report section's display values, as bound. */
+export interface StructuredReportPreviewSection {
+  name: string;
+  content: string;
+  sectionOrder: number;
+  aiGenerated: boolean;
+  aiConfidence: number;
+}
+
+/** `draftReport.reportContent.structuredReport` as bound, which the sandbox's preview shows. */
+export interface StructuredReportPreview {
+  format: string;
+  sections: StructuredReportPreviewSection[];
+}
+
 /** A submission that passed validation: the values Dragon Copilot uses to store it. */
 export interface DraftReportSubmission {
   customerTenantId: string;
@@ -225,6 +240,11 @@ export interface DraftReportSubmission {
   aiModelVersion: string;
   /** The `draftReport` as sent, which the retrieve simulation returns. */
   draftReport: unknown;
+  /**
+   * The structured report as bound, so names in another case and repeated properties read as Dragon
+   * Copilot reads them. Null when a section is null, which the preview can't show.
+   */
+  reportPreview: StructuredReportPreview | null;
 }
 
 export interface BindingResult {
@@ -355,7 +375,28 @@ export function bindDraftReportRequest(customerTenantId: string, environmentId: 
       accessionNumber: imagingStudy.AccessionNumber as string,
       aiModelVersion: aiSystemInfo.Version as string,
       draftReport: parseSent(reader?.sentDraftReport),
+      reportPreview: structuredReportPreview(draftReport),
     },
+  };
+}
+
+/** Reads the display values of a validated draft report's structured report. */
+function structuredReportPreview(draftReport: BoundObject): StructuredReportPreview | null {
+  const report = (draftReport.ReportContent as BoundObject).StructuredReport as BoundObject;
+  const sections = report.Sections as (BoundObject | null)[];
+  // Validation doesn't look inside a null list item, so a null section can still be stored.
+  if (sections.some((section) => section === null)) {
+    return null;
+  }
+  return {
+    format: report.Format as string,
+    sections: (sections as BoundObject[]).map((section) => ({
+      name: section.Name as string,
+      content: section.Content as string,
+      sectionOrder: section.SectionOrder as number,
+      aiGenerated: section.AiGenerated as boolean,
+      aiConfidence: section.AiConfidence as number,
+    })),
   };
 }
 

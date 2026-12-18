@@ -121,6 +121,7 @@ function record(capture: { runId: string; tool: ManifestTool }, req: Request, re
     headers,
     rawBody: shownRequestBody(body, req.get('content-type')),
     responseBody: response.body ? parsedOrText(response.body) : undefined,
+    draftReportPreview: response.draftReportPreview,
     validation,
   });
   if (recorded) {
