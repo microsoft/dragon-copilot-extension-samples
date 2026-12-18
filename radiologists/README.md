@@ -42,6 +42,38 @@ AI generated pre-draft report, ready before the radiologist opens the study.
 
 A single manifest can declare tools of both types.
 
+### Relevance filtering
+
+Use `relevanceFilteringCriteria` on a tool to limit which orders it applies to. Choose codes from
+the [manifest schema](../tools/dragon-copilot-cli/src/schemas/radiologists/radiologists-extension-manifest-schema.json).
+For example, the [quality-check sample](src/samples/ContractBased/extension.yaml) uses these criteria:
+
+```yaml
+relevanceFilteringCriteria:
+    relevantBodyParts: [CHEST, ABDOMEN]
+    relevantModalities: [CT, MR]
+```
+
+For each nonempty filter list in the manifest, the order must contain **at least one matching value**
+of that type. Here, that means **CHEST or ABDOMEN** and **CT or MR**. The matching body part
+and modality can come from different procedures on the same order.
+
+- An order with `CHEST` and `CT` matches both filters.
+- An order whose body parts include neither `CHEST` nor `ABDOMEN` does not match,
+  even if its modalities include `CT`.
+- An order whose modalities include neither `CT` nor `MR` does not match,
+  even if its body parts include `CHEST`.
+
+If the manifest omits `relevantBodyParts` or sets it to `[]`, Dragon Copilot skips the body part
+check. Otherwise, at least one body part on the order must match an allowed code. The same rule
+applies to `relevantModalities`.
+
+Dragon Copilot checks eligibility when determining which capabilities are available and again
+when a capability runs:
+
+- **`contractBased`:** Dragon Copilot calls your endpoint only for matching orders.
+- **`partnerInitiated`:** Filtering affects which stored drafts Dragon Copilot returns, not submission or storage.
+
 ### Repository layout
 
 | Path                                                                      | What is in it                                                                                                                                                                      |

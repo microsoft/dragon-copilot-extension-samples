@@ -1,14 +1,20 @@
 export type DicomModality =
-  | 'CR' | 'CT' | 'DX' | 'MG' | 'MR'
-  | 'NM' | 'PT' | 'RF' | 'US' | 'XA';
+  | 'CT' | 'MG' | 'MR' | 'NM' | 'PT' | 'RF' | 'US';
 
 export type BodyPart =
-  | 'HEAD' | 'BRAIN' | 'SKULL' | 'SINUS' | 'NECK'
-  | 'CSPINE' | 'TSPINE' | 'LSPINE' | 'SPINE'
-  | 'CHEST' | 'ABDOMEN' | 'PELVIS'
-  | 'SHOULDER' | 'ELBOW' | 'WRIST' | 'HAND'
-  | 'HIP' | 'KNEE' | 'ANKLE' | 'FOOT'
-  | 'WHOLEBODY';
+  | 'ABDOMEN' | 'ABDOMINALAORTA' | 'ADRENAL' | 'ANKLE'
+  | 'BILEDUCT' | 'BILIARYTRACT' | 'BLADDER' | 'BRACHIALA'
+  | 'BRAIN' | 'BREAST' | 'CAROTID' | 'CHEST' | 'COCCYX'
+  | 'COLON' | 'CORONARYARTERY' | 'CSPINE' | 'EAR' | 'ECA'
+  | 'ELBOW' | 'FACE' | 'FOOT' | 'FOREARM' | 'GALLBLADDER'
+  | 'HAND' | 'HEAD' | 'HEART' | 'HIP' | 'INFVENACAVA'
+  | 'KIDNEY' | 'KNEE' | 'LARYNX' | 'LIVER' | 'LSPINE'
+  | 'LUNG' | 'MASTOID' | 'NECK' | 'PANCREAS' | 'PARATHYROID'
+  | 'PELVIS' | 'PHARYNX' | 'PROSTATE' | 'PULMONARYA' | 'RECTUM'
+  | 'RIB' | 'SHOULDER' | 'SIJOINT' | 'SINUS' | 'SKULL'
+  | 'SMALLINTESTINE' | 'SPINE' | 'SPLEEN' | 'SSPINE' | 'STOMACH'
+  | 'SVC' | 'TESTIS' | 'THIGH' | 'THORACICAORTA' | 'THYROID'
+  | 'TMJ' | 'TSPINE' | 'VERTEBRALA' | 'WHOLEBODY' | 'WRIST';
 
 export type InputContentType =
   | 'application/vnd.ms-dragon.rad.report+json'
