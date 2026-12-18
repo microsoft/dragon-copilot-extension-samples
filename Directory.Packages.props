@@ -2,7 +2,9 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.23" />
     <PackageVersion Include="Microsoft.Identity.Web" Version="4.19.0" />
-    <PackageVersion Include="Swashbuckle.AspNetCore" Version="11.0.1" />
+    <!-- Swashbuckle 11 targets .NET 10+, so keep the .NET 9 Physician samples on 10.x. -->
+    <PackageVersion Include="Swashbuckle.AspNetCore" Version="10.2.3" Condition="'$(MSBuildProjectName)' == 'SampleExtension.Web' Or '$(MSBuildProjectName)' == 'SampleConversational.OpenApi.Web'" />
+    <PackageVersion Include="Swashbuckle.AspNetCore" Version="11.0.1" Condition="'$(MSBuildProjectName)' != 'SampleExtension.Web' And '$(MSBuildProjectName)' != 'SampleConversational.OpenApi.Web'" />
     <PackageVersion Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 </Project>
