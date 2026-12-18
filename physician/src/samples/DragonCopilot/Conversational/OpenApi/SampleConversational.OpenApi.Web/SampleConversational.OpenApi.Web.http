@@ -24,3 +24,16 @@ x-correlation-id: 00000000-0000-0000-0000-000000000001
   "medicationB": "aspirin",
   "locale": "en-US"
 }
+
+###
+
+# Same operation, streamed: Accept lists text/event-stream, so the response is SSE
+# (AG-UI text deltas of the summary, then RUN_FINISHED with the JSON above as result).
+POST {{host}}/interactions/check
+Content-Type: application/json
+Accept: text/event-stream, application/json
+
+{
+  "medicationA": "warfarin",
+  "medicationB": "aspirin"
+}

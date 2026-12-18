@@ -10,11 +10,13 @@ In this guide, **intent** means what the clinician is asking for in the current 
 
 - [Integration types](#-integration-types)
 - [Manifest schema 0.4.0-preview.2](#-manifest-schema-040-preview2)
+- [Limits and naming rules](#-limits-and-naming-rules)
 - [Samples](#-samples)
 - [CLI](#️-cli)
 - [How Dragon Copilot calls your tool](#how-dragon-copilot-calls-your-tool)
 - [Onboarding](#-onboarding)
 - [Writing tool descriptions](TOOL-DESCRIPTIONS.md)
+- [Streaming responses](CONVERSATIONAL-STREAMING.md)
 - [Evaluating your extension end to end](tools/conversational-eval/README.md)
 - [Quick start](src/samples/DragonCopilot/Conversational/README.md)
 
@@ -74,7 +76,7 @@ A manifest opts in by declaring `schemaVersion: 0.4.0-preview.2`; manifests decl
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `name` | ✅ | Unique in the manifest; lowercase, digits, hyphens. |
+| `name` | ✅ | Unique in the manifest; lowercase, digits, hyphens; at most 60 characters. See [Limits and naming rules](#-limits-and-naming-rules). |
 | `caption` | ✅ | Display name. |
 | `description` | ✅ | What the tool does. `CopilotStudio`: the whole selection description. `OpenAPI`: short server notes shared by all the server's operations, given to the model once per server (at most 1000 characters); each OpenAPI operation's own description and parameters decide when it is called. See [Writing tool descriptions](TOOL-DESCRIPTIONS.md). |
 | `type` | ✅ | `OpenAPI` or `CopilotStudio`. |
@@ -128,6 +130,38 @@ All samples bind `patientContext` (the current patient context, a JSON object) w
 | [OpenAPI](src/samples/DragonCopilot/Conversational/OpenApi/) | `body` | `patientContext` | Optional request-body property, declared in the published OpenAPI document. `header` is also supported. |
 | [Copilot Studio](src/samples/DragonCopilot/Conversational/CopilotStudio/) | `intent` | `patient_context` | Labelled value in the query sent to the agent. `sideChannel` is also supported. |
 
+## 📏 Limits and naming rules
+
+Dragon Copilot checks these when your extension is registered. Some aren't in the manifest schema, so `dragon-copilot physician validate` can pass and registration still fail. Keep names well under the limits.
+
+### OpenAPI document
+
+| Rule | Limit |
+| --- | --- |
+| `info.title` | Required, at most **30** characters. |
+| `operationId` | Required on every operation, no whitespace, at most **30** characters. It names the tool the model sees. |
+| `summary` (or `description`) | Required on every operation and not blank. It's the operation description the model reads. |
+| Document | Valid OpenAPI (or Swagger) in JSON or YAML, not empty, at most **5 MB**. |
+| `specUrl` | `https://`, publicly reachable without authentication, no redirects. |
+| External `$ref` | `https://` JSON documents only, at most 1 MiB each, 8 documents and 8 levels of indirection. Internal `$ref`s are resolved first, so the rules above apply to referenced operations too. |
+
+The 30-character limits apply to the OpenAPI document, not to the manifest.
+
+### Manifest
+
+| Field | Rule |
+| --- | --- |
+| `name` (extension) | Lowercase letter, then lowercase letters, digits or hyphens (`^[a-z][a-z0-9-]*$`). |
+| `version` | `major.minor.patch`, digits only. |
+| `auth.tenantId`, `environmentId` | GUID. |
+| `tools[].name` | Same pattern as `name`, at most **60** characters, unique in the extension and across the tenant's tools. The schema doesn't check the length yet. |
+| `tools[].description` (OpenAPI) | At most 1000 characters. |
+| `timeout` | 5–60 seconds (default 5). |
+| `runtimeParamBindings[].path` | 1–256 characters. For the `intent` target: letter or `_`, then letters, digits, `_` or `-`. |
+| `caption`, `description`, `agentIdentifier`, `expose[]` items | Not empty. |
+
+For streaming limits (duration, frame size, inner tool calls), see [Streaming responses](CONVERSATIONAL-STREAMING.md#limits-and-privacy).
+
 ## 🧪 Samples
 
 | Sample | Run | Port |
@@ -167,6 +201,8 @@ The rest of this section applies to `OpenAPI` only. The OpenAPI sample follows t
 - Accept only app-only tokens (`idtyp` = `app`).
 - Accept only the Dragon Copilot Extension Runtime as caller (`azp` or `appid` claim = `d9350f5d-71c2-46b9-b41d-3c5d51ffe6e8`). `OpenAPI` tools use the same service-to-service (app-only) flow as `DragonAPI` tools; see [Authentication Design](../doc/AuthenticationDesign.md).
 - Keep authentication on in every deployed environment. The samples turn it off only in `Development`.
+
+To show text to the clinician while your tool runs, see [Streaming responses](CONVERSATIONAL-STREAMING.md). Copilot Studio prose replies stream automatically; OpenAPI streaming is pending platform enablement.
 
 ## 🚀 Onboarding
 

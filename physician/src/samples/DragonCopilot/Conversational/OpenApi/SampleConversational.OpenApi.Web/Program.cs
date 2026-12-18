@@ -60,16 +60,28 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = Dat
 
 // operationId "checkDrugInteraction" is what the manifest lists in `expose`,
 // `customExtractors` and `runtimeParamBindings`.
-app.MapPost("/interactions/check", (
+app.MapPost("/interactions/check", async (
         [FromBody] DrugInteractionRequest request,
-        [FromHeader(Name = "x-correlation-id")] string? correlationId) =>
+        [FromHeader(Name = "x-correlation-id")] string? correlationId,
+        HttpContext context) =>
     {
         if (string.IsNullOrWhiteSpace(request.MedicationA) || string.IsNullOrWhiteSpace(request.MedicationB))
         {
             return Results.Problem("Both medicationA and medicationB are required.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        return Results.Ok(DrugInteractions.Check(request, correlationId));
+        var result = DrugInteractions.Check(request, correlationId);
+
+        // Streaming is negotiated at runtime: the same operation answers with SSE when the caller's
+        // Accept header lists text/event-stream (AG-UI text deltas, then this response as RUN_FINISHED.result),
+        // and with plain JSON otherwise. The spec is unchanged.
+        if (ToolStreamWriter.AcceptsEventStream(context.Request))
+        {
+            await ToolStreamWriter.WriteAsync(context.Response, ToolStreamWriter.Words(result.Summary), result, context.RequestAborted).ConfigureAwait(false);
+            return Results.Empty;
+        }
+
+        return Results.Ok(result);
     })
     .WithName("checkDrugInteraction")
     .WithSummary("Check interactions between two medications.")
