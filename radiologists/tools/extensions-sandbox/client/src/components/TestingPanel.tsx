@@ -504,6 +504,8 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
 
       const elapsedMs = Math.round(performance.now() - startTime);
       const data = await response.json();
+      // Before the 422 branch too: a discarded run's input errors would describe inputs no longer shown.
+      if (isDiscarded()) return;
 
       // 422 – inputs did not match their declared schema, so no call was made.
       if (response.status === 422) {
@@ -524,8 +526,6 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
         setActiveTab('setup');
         return;
       }
-
-      if (isDiscarded()) return;
 
       if (response.ok) {
         const validation: ValidationResult | null = data.validation ?? null;

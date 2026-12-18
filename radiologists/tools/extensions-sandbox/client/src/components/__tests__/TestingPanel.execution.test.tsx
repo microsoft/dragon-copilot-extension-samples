@@ -695,6 +695,8 @@ describe('TestingPanel Run Test history', () => {
   /** The Report Optimization tools the manifest declares. */
   let qualityTools: unknown[];
   let extensionReachable: boolean;
+  /** Whether /execute rejects the inputs with a 422, as when they don't match their declared schema. */
+  let inputsRejected: boolean;
   /** Resolves when /execute may answer, so a test can hold a run open. */
   let executeGate: Promise<void>;
 
@@ -702,6 +704,7 @@ describe('TestingPanel Run Test history', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     qualityTools = [qualityCheckTool];
     extensionReachable = true;
+    inputsRejected = false;
     executeGate = Promise.resolve();
     const serve = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (input, init) => {
@@ -715,6 +718,16 @@ describe('TestingPanel Run Test history', () => {
       if (url.endsWith('/capabilities/qualityCheck/tools')) return json(qualityTools);
       if (url === '/api/manifest/execute') {
         await executeGate;
+        if (inputsRejected) {
+          return json({
+            error: 'Input validation failed.',
+            inputValidation: [{
+              valid: false, inputName: 'reportText', inputContentType: 'text/plain',
+              checks: [{ check: 'Schema', passed: false, error: 'Report text is too long.' }],
+              summary: { passed: 0, failed: 1 },
+            }],
+          }, 422);
+        }
         if (!extensionReachable) {
           return json({ error: 'Could not reach the extension.', cause: 'DNS resolution failed', endpoint: qualityCheckTool.endpoint }, 502);
         }
@@ -943,5 +956,24 @@ describe('TestingPanel Run Test history', () => {
     // A Setup change hides the message.
     await switchCapability('Report Optimization', 'qualityCheckTool');
     expect(screen.queryByText(runNotKept)).toBeNull();
+  });
+
+  it('leaves out the input errors of a run rejected after Clear stored results', async () => {
+    await renderPanel();
+    await runQualityCheck('First report');
+
+    let finishRun!: () => void;
+    executeGate = new Promise((resolve) => { finishRun = resolve; });
+    inputsRejected = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run Execution' }));
+    await waitFor(() => expect(executeCalls()).toBe(2));
+    await switchCapability('Draft Report Generation', toolName);
+    fireEvent.click(await screen.findByText('Clear stored results'));
+    await waitFor(() => expectEmptyPanel());
+
+    finishRun();
+    expect(await screen.findByText(runNotKept)).toBeInTheDocument();
+    expect(screen.queryByText('Input Schema Validation Failed')).toBeNull();
+    expect(screen.queryByText('Report text is too long.')).toBeNull();
   });
 });
