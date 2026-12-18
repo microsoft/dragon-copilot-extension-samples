@@ -33,7 +33,7 @@
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
     "fs-extra": "^11.4.1",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.6.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
