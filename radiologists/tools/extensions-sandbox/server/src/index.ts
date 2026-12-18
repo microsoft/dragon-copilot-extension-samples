@@ -44,8 +44,9 @@ app.use(localRequestGuard);
 // answered as Dragon Copilot answers it, and no body, not even an aborted upload, reaches the global
 // error logger.
 app.use('/api/v1', dragonCopilotApiRouter);
-// Before the global parser, as its settings body can exceed the global 100 KB limit.
+// Before the global parser, as their settings bodies can exceed the global 100 KB limit.
 app.use('/api/draft-report-ai-results', draftReportResultsRouter);
+app.use('/api/simulated-environment', simulatedEnvironmentRouter);
 app.use(jsonBodyParser);
 
 app.use('/api/health', healthRouter);
@@ -53,7 +54,6 @@ app.use('/api/manifest', manifestRouter);
 app.use('/api/validate', validateRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/cli', cliRouter);
-app.use('/api/simulated-environment', simulatedEnvironmentRouter);
 
 const ROUTES = [
   '/api/health', '/api/manifest', '/api/validate', '/api/auth', '/api/cli', '/api/simulated-environment',

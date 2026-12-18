@@ -1,5 +1,5 @@
 import { Router, json } from 'express';
-import { MAX_ORDERS, MAX_SETTING_LENGTH, type DraftReportSettings } from '../store/draft-report-results.js';
+import { MAX_ORDERS, MAX_SETTING_LENGTH, settingsBodyLimit, type DraftReportSettings } from '../store/draft-report-results.js';
 import { simulatedEnvironment } from '../store/simulated-environment.js';
 
 /**
@@ -34,14 +34,9 @@ draftReportResultsRouter.get('/settings', (_req, res) => {
   res.json(simulatedEnvironment.getResultSettings());
 });
 
-/**
- * Fits the largest valid settings body, every value at MAX_SETTING_LENGTH with each
- * character escaped as `\uXXXX`, which the global 100 KB parser would reject.
- */
-const SETTINGS_BODY_LIMIT = (MAX_ORDERS + 1) * (MAX_SETTING_LENGTH * 6 + 4) + 1024;
-
-// Mount this router before the global JSON parser, so this one parses the settings body.
-const parseSettingsJson = json({ limit: SETTINGS_BODY_LIMIT, inflate: false });
+// Mount this router before the global JSON parser, so this one parses the settings body: the orders
+// and the vendor name.
+const parseSettingsJson = json({ limit: settingsBodyLimit(MAX_ORDERS + 1), inflate: false });
 
 /** PUT /api/draft-report-ai-results/settings — updates `vendorName` and/or `orders`. */
 draftReportResultsRouter.put('/settings', parseSettingsJson, (req, res) => {

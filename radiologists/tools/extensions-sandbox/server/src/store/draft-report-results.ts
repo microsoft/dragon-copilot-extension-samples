@@ -17,6 +17,14 @@ export const MAX_STORED_IDENTIFIERS = 10_000;
 export const MAX_ORDERS = 1_000;
 export const MAX_SETTING_LENGTH = 256;
 
+/**
+ * A body limit that fits a settings body of `values` values at MAX_SETTING_LENGTH, with each character
+ * escaped as `\uXXXX`, and room for the property names. Such a body can exceed the global 100 KB limit.
+ */
+export function settingsBodyLimit(values: number): number {
+  return values * (MAX_SETTING_LENGTH * 6 + 4) + 1024;
+}
+
 export interface DraftReportSettings {
   /** Reported as `aiModelsInformation[].vendorName` on retrieve for results stored while it is set. */
   vendorName: string;

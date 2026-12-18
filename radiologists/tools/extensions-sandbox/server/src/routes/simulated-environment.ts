@@ -1,9 +1,16 @@
-import { Router } from 'express';
+import { Router, json } from 'express';
+import { MAX_ORDERS, settingsBodyLimit } from '../store/draft-report-results.js';
 import { sessionStore } from '../store/session.js';
 import { parseSimulatedEnvironmentSettings, simulatedEnvironment } from '../store/simulated-environment.js';
 
-/** Reads and changes the customer environment the simulated Dragon Copilot endpoint answers for. */
+/**
+ * Reads and changes the customer environment the simulated Dragon Copilot endpoint answers for. Mount
+ * at `/api/simulated-environment`, before the global JSON parser.
+ */
 export const simulatedEnvironmentRouter = Router();
+
+// The orders, the two GUIDs and the three Marketplace IDs, which the global 100 KB parser would reject.
+const parseSettingsJson = json({ limit: settingsBodyLimit(MAX_ORDERS + 5), inflate: false });
 
 function view() {
   return {
@@ -17,7 +24,7 @@ simulatedEnvironmentRouter.get('/', (_req, res) => {
   res.json(view());
 });
 
-simulatedEnvironmentRouter.put('/', (req, res) => {
+simulatedEnvironmentRouter.put('/', parseSettingsJson, (req, res) => {
   const parsed = parseSimulatedEnvironmentSettings(req.body);
   if ('error' in parsed) {
     res.status(400).json({ error: parsed.error });

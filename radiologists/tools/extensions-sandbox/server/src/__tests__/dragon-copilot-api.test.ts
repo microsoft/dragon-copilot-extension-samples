@@ -10,6 +10,7 @@ import { dragonCopilotApiRouter } from '../routes/dragon-copilot-api.js';
 import { simulatedEnvironmentRouter } from '../routes/simulated-environment.js';
 import { MAX_MODEL_ERRORS, ModelState, TOO_MANY_ERRORS_MESSAGE } from '../services/draft-report-submission/model-state.js';
 import { bindDraftReportRequest } from '../services/draft-report-submission/request-binder.js';
+import { MAX_ORDERS, MAX_SETTING_LENGTH, settingsBodyLimit } from '../store/draft-report-results.js';
 import { sessionStore } from '../store/session.js';
 import { simulatedEnvironment } from '../store/simulated-environment.js';
 import type { ExtensionManifest } from '../schemas/manifest.schema.js';
@@ -46,9 +47,10 @@ beforeAll(async () => {
   app.get('/api/v1/other', (_req, res) => {
     res.json({ reached: true });
   });
+  // Before the JSON parser, as in index.ts, since its settings body can exceed the global limit.
+  app.use('/api/simulated-environment', simulatedEnvironmentRouter);
   app.use(jsonBodyParser);
   app.use('/api/manifest', manifestRouter);
-  app.use('/api/simulated-environment', simulatedEnvironmentRouter);
   app.use((error: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) => {
     handledErrors.push(error);
     next(error);
@@ -903,6 +905,16 @@ describe('Simulated environment settings', () => {
     expect((await (await fetch(`${baseUrl}/api/simulated-environment`)).json()).storedResultCount).toBe(1);
     const cleared = await fetch(`${baseUrl}/api/simulated-environment/stored-results`, { method: 'DELETE' });
     expect((await cleared.json()).storedResultCount).toBe(0);
+  });
+
+  it(`accept ${MAX_ORDERS} orders of ${MAX_SETTING_LENGTH} characters, beyond the global 100 KB body limit, but no more`, async () => {
+    const orders = Array.from({ length: MAX_ORDERS }, (_, index) => String(index).padStart(MAX_SETTING_LENGTH, 'A'));
+    const response = await putEnvironment({ orders });
+    expect(response.status).toBe(200);
+    expect((await response.json()).orders).toEqual(orders);
+
+    expect((await putEnvironment({ orders: ['A'.repeat(settingsBodyLimit(MAX_ORDERS + 5))] })).status).toBe(413);
+    expect(simulatedEnvironment.getSettings().orders).toEqual(orders);
   });
 
   it('say on a clear which captured requests it covers, so they are not polled again', async () => {
