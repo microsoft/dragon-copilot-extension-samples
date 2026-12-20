@@ -849,6 +849,42 @@ describe('Run Test for partnerInitiated tools', () => {
     expect(sessionStore.partnerRuns.record(currentRun.runId, answered)).toBeNull();
   });
 
+  it.each(['stops', 'is replaced'])('answers 503 and stores nothing when the capture %s while the body is arriving', async (change) => {
+    const run = await start();
+    const body = Buffer.from(JSON.stringify(example));
+    const half = Math.floor(body.length / 2);
+    const response = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const request = httpRequest(`${baseUrl}${submissionPath()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': String(body.length) },
+      });
+      request.on('error', reject);
+      request.on('response', (incoming) => {
+        let text = '';
+        incoming.setEncoding('utf8');
+        incoming.on('data', (chunk: string) => { text += chunk; });
+        incoming.on('end', () => resolve({ status: incoming.statusCode!, text }));
+      });
+      request.write(body.subarray(0, half), () => {
+        // Give the server time to start reading the body before the capture changes.
+        setTimeout(() => {
+          const changed = change === 'stops' ? stop(run) : start();
+          changed.then(() => request.end(body.subarray(half)), reject);
+        }, 100);
+      });
+    });
+
+    expect(response.status).toBe(503);
+    expect(JSON.parse(response.text)).toEqual({
+      message: "The sandbox isn't listening for requests. Click Run Test in the sandbox, then send again.",
+    });
+    expect(sessionStore.getValidationResults()).toEqual([]);
+    expect(simulatedEnvironment.storedResultCount).toBe(0);
+    if (change === 'stops') await start();
+    // The turned-away request wasn't stored, so the same one is stored now.
+    await expectStored(await submit());
+  });
+
   it('turns away a compressed body on the sandbox\'s own routes and keeps serving', async () => {
     const response = await fetch(`${baseUrl}${runsPath}/start`, {
       method: 'POST',

@@ -138,8 +138,9 @@ dragonCopilotApiRouter.use('/tenants', (req, res, next) => {
 dragonCopilotApiRouter
   .route('/tenants/:customerTenantId/environments/:environmentId/draft-report-ai-results')
   .post(async (req, res) => {
-    // Note the capture as the request arrives: one that arrives after Stop is turned away, and one
-    // still being answered when the capture stops or is replaced isn't recorded.
+    // Note the capture as the request arrives, and check it again once the body is in: a request that
+    // arrives after Stop, or whose body is still arriving when the capture stops or is replaced, is
+    // turned away before anything is checked or stored.
     const capture = sessionStore.partnerRuns.active();
     if (!capture) {
       res.status(503).json({ message: NOT_CAPTURING_MESSAGE });
@@ -148,6 +149,14 @@ dragonCopilotApiRouter
     const body = await readBody(req);
     if (body === undefined) {
       // The client went away, so there's no one to answer.
+      return;
+    }
+    if (sessionStore.partnerRuns.active()?.runId !== capture.runId) {
+      if (body === null) {
+        // The rest of the body is never read, so don't reuse the connection.
+        res.setHeader('Connection', 'close');
+      }
+      res.status(503).json({ message: NOT_CAPTURING_MESSAGE });
       return;
     }
 
