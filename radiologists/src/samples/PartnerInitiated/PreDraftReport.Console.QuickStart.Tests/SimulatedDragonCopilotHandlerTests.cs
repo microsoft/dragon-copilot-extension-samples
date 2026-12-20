@@ -308,49 +308,38 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task PropertyNamesAreCaseSensitive()
+    public async Task PropertyNamesAreMatchedIgnoringCase()
     {
         using var client = CreateClient();
         var body = ValidBody();
         var draftReport = body["draftReport"];
         body.Remove("draftReport");
         body["DraftReport"] = draftReport;
+        var manifestName = body["manifestName"];
+        body.Remove("manifestName");
+        body["MANIFESTNAME"] = manifestName;
 
         using var response = await PostAsync(client, body);
 
-        var errors = await AssertValidationProblemAsync(response);
-        Assert.Equal(
-            ["The JSON property 'DraftReport' isn't defined by the request schema. Property names are case-sensitive. Path: $.DraftReport."],
-            errors["$.DraftReport"]);
-        Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Dragon Copilot binds the body with ASP.NET Core's defaults: it ignores a property the request
+    // doesn't define, reads null as a missing value and trims the names, version and Marketplace IDs.
     [Theory]
-    [InlineData("$schema")]
-    [InlineData("extensionVersion")]
-    public async Task ARequestPropertyTheSchemaDoesNotDefineReturnsBadRequest(string name)
-    {
-        using var client = CreateClient();
-        var body = ValidBody();
-        body[name] = "1.0.0";
-
-        using var response = await PostAsync(client, body);
-
-        var errors = await AssertValidationProblemAsync(response);
-        Assert.Equal(
-            [$"The JSON property '{name}' isn't defined by the request schema. Property names are case-sensitive. Path: $.{name}."],
-            errors[$"$.{name}"]);
-    }
-
-    [Theory]
-    [InlineData("draftReport.identifier", "null", "$.draftReport.identifier")]
-    [InlineData("draftReport.category", "null", "$.draftReport.category")]
-    [InlineData("draftReport.imagingStudy.bodyParts", "[null]", "$.draftReport.imagingStudy.bodyParts[0]")]
-    [InlineData("draftReport.imagingStudyPriors", "[null]", "$.draftReport.imagingStudyPriors[0]")]
-    [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": null, "imageQualityScore": 0.9 }""", "$.draftReport.qualityMetrics.overallConfidenceScore")]
-    [InlineData("draftReport.reportContent.structuredReport.sections", "[null]", "$.draftReport.reportContent.structuredReport.sections[0]")]
-    [InlineData("draftReport.reportContent.structuredReport.sections.0.codes", "[null]", "$.draftReport.reportContent.structuredReport.sections[0].codes[0]")]
-    public async Task ANullValueReturnsBadRequest(string path, string json, string jsonPath)
+    [InlineData("$schema", "\"https://example.com/schema.json\"")]
+    [InlineData("extensionVersion", "\"1.0.0\"")]
+    [InlineData("manifestName", "\" sampleRadiologyExtension \"")]
+    [InlineData("toolName", "\"preDraftReportGeneratorTool \"")]
+    [InlineData("version", "\" 1.0.0\"")]
+    [InlineData("version", "\"\u0661.\u0662.\u0663\"")]
+    [InlineData("publisherId", "null")]
+    [InlineData("draftReport.category", "null")]
+    [InlineData("draftReport.imagingStudy.bodyParts", "[null]")]
+    [InlineData("draftReport.imagingStudyPriors", "[null]")]
+    [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": null, "imageQualityScore": 0.9 }""")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.codes", "[null]")]
+    public async Task AValueTheSchemaRejectsButDragonCopilotAcceptsIsStored(string path, string json)
     {
         ArgumentNullException.ThrowIfNull(path);
         using var client = CreateClient();
@@ -360,8 +349,53 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
 
         using var response = await PostAsync(client, body);
 
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TrimmedMarketplaceIdsMatchAPurchasedExtension()
+    {
+        using var client = CreateClient(PurchaseFromMarketplace);
+        var body = WithMarketplaceIds(ValidBody());
+        body["publisherId"] = " 101 ";
+
+        using var response = await PostAsync(client, body);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("draftReport", "DraftReport", "The DraftReport field is required.")]
+    [InlineData("draftReport.identifier", "DraftReport.Identifier", "The Identifier field is required.")]
+    public async Task ANullRequiredValueIsReportedAsMissing(string path, string key, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent[name] = null;
+
+        using var response = await PostAsync(client, body);
+
         var errors = await AssertValidationProblemAsync(response);
-        Assert.Equal([$"The JSON value can't be null. Path: {jsonPath}."], errors[jsonPath]);
+        Assert.Equal([message], errors[key]);
+    }
+
+    [Theory]
+    [InlineData("aiGenerated", "System.Boolean")]
+    [InlineData("aiConfidence", "System.Double")]
+    [InlineData("sectionOrder", "System.Int32")]
+    public async Task ANullNumberOrFlagCannotBeRead(string name, string typeName)
+    {
+        using var client = CreateClient();
+        var body = ValidBody();
+        body["draftReport"]!["reportContent"]!["structuredReport"]!["sections"]![0]![name] = null;
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        var jsonPath = $"$.draftReport.reportContent.structuredReport.sections[0].{name}";
+        Assert.Equal([$"The JSON value could not be converted to {typeName}. Path: {jsonPath}."], errors[jsonPath]);
         Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
     }
 
@@ -386,10 +420,8 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
 
     [Theory]
     [InlineData("version", "\"1.2\"", "Version", "The Version must be in x.y.z form.")]
-    [InlineData("version", "\" 1.0.0\"", "Version", "The Version must be in x.y.z form.")]
-    [InlineData("version", "\"\u0661.\u0662.\u0663\"", "Version", "The Version must be in x.y.z form.")]
-    [InlineData("manifestName", "\" sampleRadiologyExtension \"", "ManifestName", "The ManifestName must be camelCase and contain only letters and digits.")]
-    [InlineData("toolName", "\"preDraftReportGeneratorTool \"", "ToolName", "The ToolName must be camelCase and contain only letters and digits.")]
+    [InlineData("manifestName", "\"sample radiologyExtension\"", "ManifestName", "The ManifestName must be camelCase and contain only letters and digits.")]
+    [InlineData("toolName", "\"preDraftReport-GeneratorTool\"", "ToolName", "The ToolName must be camelCase and contain only letters and digits.")]
     [InlineData("draftReport.reportContent.format", "\"free_text\"", "DraftReport.ReportContent.Format", "The Format field does not equal any of the values specified in AllowedValuesAttribute.")]
     [InlineData("draftReport.imagingStudyPriors", """[{ "modality": "CR" }]""", "DraftReport.ImagingStudyPriors[0].StudyUid", "The StudyUid field is required.")]
     [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": 0.5 }""", "DraftReport.QualityMetrics.ImageQualityScore", "The ImageQualityScore field is required.")]
