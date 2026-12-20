@@ -179,8 +179,10 @@ The run API is `POST /api/manifest/partner-initiated/start` with
 `DELETE /api/manifest/partner-initiated/{runId}` to stop. Only one run listens at a time, so starting
 another replaces it. A script that sends submissions without the UI starts a run this way first.
 The UI polls every second while listening; it does not use
-Server-Sent Events (SSE). The draft report schemas in `radiologists/partner-initiated/`
-are synced into the server before dev/build/test and packaged with the built server.
+Server-Sent Events (SSE). A run keeps its latest 20 requests, so if more arrive between two polls, the
+earliest aren't listed in **Requests received** and a message says how many. The draft report schemas
+in `radiologists/partner-initiated/` are synced into the server before dev/build/test and packaged with
+the built server.
 After a successful submission, **Dragon Copilot Preview** displays an **AI draft** card
 with the submitted sections sorted by `sectionOrder`, uppercase section labels,
 and AI/third-party disclaimers. The sections are read as the endpoint bound them, so

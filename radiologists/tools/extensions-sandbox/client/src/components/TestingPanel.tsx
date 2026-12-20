@@ -149,6 +149,8 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
   const clearedGeneration = useRef(-1);
   /** Whether the last Run Test finished after Clear stored results, so it wasn't kept. */
   const [runNotKept, setRunNotKept] = useState(false);
+  /** How many requests the sandbox answered that the panel never received, since the panel was last emptied. */
+  const [missedRequestCount, setMissedRequestCount] = useState(0);
   const formRef = useRef<DynamicFormHandle>(null);
   const [partnerResultCount, setPartnerResultCount] = useState(0);
 
@@ -186,6 +188,7 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     pendingInputs.current = null;
     prefetchedTools.current = null;
     setRunNotKept(false);
+    setMissedRequestCount(0);
   }, []);
 
   const addRequestEntry = useCallback((entry: RequestEntry) => {
@@ -201,6 +204,10 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     // Later requests update the Results tab without moving away from the tab in use.
     if (request.sequence === 1) setActiveTab('results');
   }, [addRequestEntry, showCapturedRequest]);
+
+  const handleMissedRequests = useCallback((count: number) => {
+    setMissedRequestCount((missed) => missed + count);
+  }, []);
 
   /** Shows a panel entry's Results, Outputs and Preview. */
   const showEntry = useCallback((entry: RequestEntry) => {
@@ -231,6 +238,7 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
   const partnerTest = usePartnerInitiatedTest({
     manifestInfo, manifestRevision, capability: selectedCapability, toolName: selectedTool,
     onRequest: handleCapturedRequest,
+    onMissed: handleMissedRequests,
   });
   const {
     start: startPartnerTest, cancel: cancelPartnerTest, clear: clearPartnerTest, skipThrough: skipPartnerRequestsThrough,
@@ -673,6 +681,13 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
       {runNotKept && (
         <div className="run-not-kept" role="status">
           The run finished after the results were cleared, so it wasn't kept.
+        </div>
+      )}
+      {missedRequestCount > 0 && (
+        <div className="requests-not-listed" role="status">
+          {missedRequestCount === 1 ? '1 request' : `${missedRequestCount} requests`} the sandbox answered
+          {missedRequestCount === 1 ? " isn't" : " aren't"} in Requests received: more arrived between checks
+          than the sandbox keeps.
         </div>
       )}
 

@@ -65,10 +65,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function startCapture(onRequest = vi.fn()) {
-  const hook = renderHook((props: Props) => usePartnerInitiatedTest({ ...props, onRequest }), { initialProps: options as Props });
+async function startCapture(onRequest = vi.fn(), onMissed = vi.fn()) {
+  const hook = renderHook((props: Props) => usePartnerInitiatedTest({ ...props, onRequest, onMissed }), { initialProps: options as Props });
   await act(async () => { await hook.result.current.start(); });
-  return { ...hook, onRequest };
+  return { ...hook, onRequest, onMissed };
 }
 
 const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(1000); });
@@ -101,6 +101,24 @@ describe('usePartnerInitiatedTest', () => {
     await tick();
     expect(onRequest).toHaveBeenCalledTimes(3);
     expect(polls().at(-1)).toBe(`${runPath}?after=3`);
+  });
+
+  it('reports how many requests the sandbox no longer kept by the next poll', async () => {
+    const { onRequest, onMissed } = await startCapture();
+    serve([captured(1)]);
+    await tick();
+    expect(onMissed).not.toHaveBeenCalled();
+
+    // 24 more arrive before the next poll, and the sandbox keeps the latest 20.
+    const kept = Array.from({ length: 20 }, (_, index) => captured(index + 6));
+    serve(kept, 25);
+    await tick();
+    expect(onRequest.mock.calls.map(([request]) => request.sequence)).toEqual([1, ...kept.map((request) => request.sequence)]);
+    expect(onMissed.mock.calls).toEqual([[4]]);
+
+    await tick();
+    expect(onMissed).toHaveBeenCalledTimes(1);
+    expect(polls().at(-1)).toBe(`${runPath}?after=25`);
   });
 
   it('stops capturing and polling', async () => {
@@ -200,7 +218,7 @@ describe('usePartnerInitiatedTest', () => {
   });
 
   it('skips the requests up to a watermark, even from a poll already in flight', async () => {
-    const { result, onRequest } = await startCapture();
+    const { result, onRequest, onMissed } = await startCapture();
     act(() => result.current.skipThrough({ runId: 'another-run', sequence: 5 }));
     serve([captured(1)]);
     await tick();
@@ -217,6 +235,8 @@ describe('usePartnerInitiatedTest', () => {
     await tick();
     expect(onRequest.mock.calls.map(([request]) => request.sequence)).toEqual([1, 4]);
     expect(polls().at(-1)).toBe(`${runPath}?after=3`);
+    // Skipped requests weren't missed.
+    expect(onMissed).not.toHaveBeenCalled();
   });
 
   it('reports a start failure without capturing', async () => {

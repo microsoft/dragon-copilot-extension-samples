@@ -31,6 +31,11 @@ interface Options {
   toolName: string;
   /** Called for each request the sandbox answers while capturing, oldest first. */
   onRequest: (request: CapturedRequest) => void;
+  /**
+   * Called with the number of requests the sandbox answered but no longer kept when it was next asked,
+   * because more arrived between two polls than it keeps.
+   */
+  onMissed?: (count: number) => void;
 }
 
 const capturePath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}`;
@@ -49,16 +54,18 @@ async function readCapture(response: Response): Promise<CaptureResponse> {
  * endpoint, which answers requests only while a capture is open, and reports every request it answers.
  * A new manifest or tool, Reset Inputs, or leaving the page ends the capture.
  */
-export function usePartnerInitiatedTest({ manifestInfo, manifestRevision, capability, toolName, onRequest }: Options) {
+export function usePartnerInitiatedTest({ manifestInfo, manifestRevision, capability, toolName, onRequest, onMissed }: Options) {
   const [phase, setPhase] = useState<CapturePhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const active = useRef<Capture | null>(null);
   const mounted = useRef(true);
   const onRequestRef = useRef(onRequest);
+  const onMissedRef = useRef(onMissed);
 
   useEffect(() => {
     onRequestRef.current = onRequest;
-  }, [onRequest]);
+    onMissedRef.current = onMissed;
+  }, [onRequest, onMissed]);
 
   const reportError = useCallback((message: string) => {
     if (mounted.current) setError(message);
@@ -162,10 +169,13 @@ export function usePartnerInitiatedTest({ manifestInfo, manifestRevision, capabi
           throw new Error('The sandbox returned an invalid run.');
         }
         const received = data.requests.filter((request) => request.sequence > capture.lastSequence);
+        // The sandbox keeps only its latest requests, so any others answered since the last poll are gone.
+        const missed = data.count - capture.lastSequence - received.length;
         if (received.length > 0) {
           capture.lastSequence = Math.max(...received.map((request) => request.sequence));
           for (const request of received) onRequestRef.current(request);
         }
+        if (missed > 0) onMissedRef.current?.(missed);
         capture.timer = setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
       } catch (cause) {
         if (capture.ended) return;

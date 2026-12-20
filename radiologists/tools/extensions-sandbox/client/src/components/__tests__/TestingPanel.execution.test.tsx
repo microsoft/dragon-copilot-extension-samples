@@ -77,7 +77,8 @@ function capture(after = 0) {
     status: 'capturing',
     callbackPath,
     count: captured.length,
-    requests: captured.filter((request) => request.sequence > after),
+    // The sandbox keeps a run's latest 20 requests.
+    requests: captured.filter((request) => request.sequence > after).slice(-20),
   };
 }
 
@@ -482,6 +483,26 @@ describe('TestingPanel partner-initiated capture', () => {
     await waitFor(() => expect(requestsDropdown()).toHaveTextContent(entryText(1, captured[2], '200 OK')));
     expect(panelAnnouncement()).toHaveTextContent(/^1 request received$/);
     expect(screen.getByRole('region', { name: 'AI draft' })).toBeInTheDocument();
+  });
+
+  it('says how many requests the panel never received, until the panel is emptied', async () => {
+    captured = [stored(1)];
+    await renderPanel();
+    await startCapturing();
+    await nextPoll();
+    await waitFor(() => expect(panelAnnouncement()).toHaveTextContent(/^1 request received$/));
+
+    captured = Array.from({ length: 23 }, (_, index) => stored(index + 1));
+    await nextPoll();
+    await waitFor(() => expect(panelAnnouncement()).toHaveTextContent(/^21 requests received$/));
+    expect(screen.getByText(
+      "2 requests the sandbox answered aren't in Requests received: more arrived between checks than the sandbox keeps.",
+    )).toHaveAttribute('role', 'status');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Setup' }));
+    fireEvent.click(await screen.findByText('Clear stored results'));
+    await waitFor(() => expectEmptyPanel());
+    expect(screen.queryByText(/in Requests received:/)).toBeNull();
   });
 
   it('does not add back a request answered between the last poll and Clear stored results', async () => {
