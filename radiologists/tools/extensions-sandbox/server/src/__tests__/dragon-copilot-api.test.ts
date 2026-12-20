@@ -58,6 +58,10 @@ beforeAll(async () => {
   server = await new Promise<Server>((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
+  // Some tests bind for seconds on this thread. If the server could close an idle connection when its
+  // keep-alive timeout ran out, the next request might go out on it just before, and fail with
+  // ECONNRESET. Without the timeout, only the client closes idle connections; afterAll closes the rest.
+  server.keepAliveTimeout = 0;
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
@@ -362,24 +366,44 @@ describe('Simulated Dragon Copilot endpoint: validation', () => {
     }
   });
 
-  it(`keeps the first ${MAX_MODEL_ERRORS - 1} errors and marks the rest under the empty key, as MVC does`, async () => {
-    const sections = 20_000;
-    const started = performance.now();
-    const errors = await errorsOf(await submit(withExample((body) => {
+  /** The example with as many sections as given, each with a name that isn't snake case. */
+  function withBadSections(count: number): unknown {
+    return withExample((body) => {
       const [section] = body.draftReport.reportContent.structuredReport.sections;
       body.draftReport.reportContent.structuredReport.sections = Array.from(
-        { length: sections },
+        { length: count },
         (_, index) => ({ ...section, name: 'Not snake case', sectionOrder: index + 1 }),
       );
-    })));
-    expect(performance.now() - started).toBeLessThan(5_000);
+    });
+  }
+
+  it(`keeps the first ${MAX_MODEL_ERRORS - 1} errors and marks the rest under the empty key, as MVC does`, async () => {
+    const errors = await errorsOf(await submit(withBadSections(20_000)));
 
     const sectionKey = (index: number) => `DraftReport.ReportContent.StructuredReport.Sections[${index}].Name`;
     expect(Object.keys(errors)).toHaveLength(MAX_MODEL_ERRORS);
     expect(Object.entries(errors)[0]).toEqual(['', [TOO_MANY_ERRORS_MESSAGE]]);
     expect(errors[sectionKey(MAX_MODEL_ERRORS - 2)]).toEqual(["The field Name must match the regular expression '^[a-z][a-z_]*$'."]);
     expect(errors[sectionKey(MAX_MODEL_ERRORS - 1)]).toBeUndefined();
-  });
+  }, 60_000);
+
+  it('takes time in proportion to the errors past the limit, not their square', () => {
+    // Two sizes are compared, rather than one against a fixed time, so a slow or busy machine doesn't
+    // fail the test.
+    const bindTime = (sections: number): number => {
+      const body = Buffer.from(JSON.stringify(withBadSections(sections)));
+      let fastest = Infinity;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const started = performance.now();
+        bindDraftReportRequest(TENANT, ENVIRONMENT, body);
+        fastest = Math.min(fastest, performance.now() - started);
+      }
+      return fastest;
+    };
+    bindTime(2_000);
+    // Ten times the sections takes about ten times as long; work that grows with the square takes 100 times.
+    expect(bindTime(20_000)).toBeLessThan(bindTime(2_000) * 30);
+  }, 60_000);
 
   it('trims names and Marketplace IDs, and accepts an empty version', async () => {
     await expectStored(await submit(withExample((body) => {
