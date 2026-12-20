@@ -106,6 +106,11 @@ interface TestingPanelProps {
   manifestRevision: number;
 }
 
+/** Each of the tool's input fields, empty. */
+function emptyInputsFor(tool: Tool): Record<string, string> {
+  return Object.fromEntries(getFieldPaths(tool.inputs).map((path) => [path, '']));
+}
+
 function failedCheckIndexes(validation: ValidationResult): Set<number> {
   return new Set(validation.checks
     .map((check, index) => !check.passed && check.error ? index : -1)
@@ -293,24 +298,10 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
 
   // Load capabilities when manifest is loaded
   useEffect(() => {
-    setSelectedEntryNumber(null);
-    setShownRequest(null);
+    clearShownResult();
     clearRequestEntries();
-    if (!manifestInfo) {
-      setCapabilities([]);
-      setSelectedCapability('');
-      setTools([]);
-      setSelectedTool('');
-      setInputValues({});
-      setResult(null);
-      setValidationResult(null);
-      setExecuteError(null);
-      setExpandedChecks(new Set());
-      setInputValidationErrors(null);
-      setActiveTab('setup');
-      return;
-    }
-
+    setInputValidationErrors(null);
+    setActiveTab('setup');
     // Reset state so the form is regenerated even if capability/tool names match.
     // Clearing selectedCapability also stops the tools effect from fetching a
     // capability that may not exist in the new manifest.
@@ -318,12 +309,10 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     setTools([]);
     setSelectedTool('');
     setInputValues({});
-    setResult(null);
-    setValidationResult(null);
-    setExecuteError(null);
-    setExpandedChecks(new Set());
-    setInputValidationErrors(null);
-    setActiveTab('setup');
+    if (!manifestInfo) {
+      setCapabilities([]);
+      return;
+    }
 
     let cancelled = false;
     fetch('/api/manifest/capabilities')
@@ -341,22 +330,17 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     return () => {
       cancelled = true;
     };
-  }, [manifestInfo, clearRequestEntries]);
+  }, [manifestInfo, clearShownResult, clearRequestEntries]);
 
   // Clear stale test/validation results whenever the manifest is edited.
   // This fires on every revision bump (including text edits before debounced
   // revalidation completes) so users never see results from a prior manifest.
   useEffect(() => {
     if (manifestRevision === 0) return; // skip initial mount
-    setResult(null);
-    setValidationResult(null);
-    setExecuteError(null);
-    setExpandedChecks(new Set());
+    clearShownResult();
     setInputValidationErrors(null);
-    setSelectedEntryNumber(null);
-    setShownRequest(null);
     clearRequestEntries();
-  }, [manifestRevision, clearRequestEntries]);
+  }, [manifestRevision, clearShownResult, clearRequestEntries]);
 
   // Load tools when the selected capability changes. A manifest change clears
   // selectedCapability first, so this refetches even when the name is reused.
@@ -403,10 +387,7 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
   useEffect(() => {
     const tool = tools.find((t) => t.name === selectedTool);
     if (tool) {
-      const defaults: Record<string, string> = {};
-      for (const path of getFieldPaths(tool.inputs)) {
-        defaults[path] = '';
-      }
+      const defaults = emptyInputsFor(tool);
       const restore = pendingInputs.current;
       pendingInputs.current = null;
       setInputValues(restore?.toolName === tool.name ? { ...defaults, ...restore.inputs } : defaults);
@@ -423,13 +404,7 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
   const handleResetInputs = useCallback(() => {
     clearPartnerTest();
     clearShownResult();
-    if (currentTool) {
-      const defaults: Record<string, string> = {};
-      for (const path of getFieldPaths(currentTool.inputs)) {
-        defaults[path] = '';
-      }
-      setInputValues(defaults);
-    }
+    if (currentTool) setInputValues(emptyInputsFor(currentTool));
     setInputValidationErrors(null);
   }, [currentTool, clearPartnerTest, clearShownResult]);
 
@@ -465,11 +440,6 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
   const handleRunTest = useCallback(async () => {
     if (!selectedCapability || !selectedTool) return;
     setRunNotKept(false);
-
-    if (currentTool?.toolType === PARTNER_INITIATED) {
-      await startCapture();
-      return;
-    }
 
     // Validate form before executing
     if (formRef.current && !formRef.current.validate()) {
@@ -568,7 +538,7 @@ export function TestingPanel({ manifestInfo, manifestRevision }: TestingPanelPro
     } finally {
       setIsExecuting(false);
     }
-  }, [selectedCapability, selectedTool, inputValues, currentTool, startCapture, clearShownResult, recordContractRun]);
+  }, [selectedCapability, selectedTool, inputValues, currentTool, clearShownResult, recordContractRun]);
 
   const toggleCheck = useCallback((index: number) => {
     setExpandedChecks((prev) => {
