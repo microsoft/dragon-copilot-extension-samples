@@ -5,7 +5,7 @@ import { sessionStore } from '../store/session.js';
 import { simulatedEnvironment } from '../store/simulated-environment.js';
 import { getToolsForCapability } from '../utils/tool-metadata.js';
 import { parseCapabilities } from '../utils/capabilities-parser.js';
-import { callExtensionAsync, buildProcessRequest, canSendBearerToken } from '../services/extension-client.js';
+import { callExtensionAsync, buildProcessRequest, canSendBearerToken, DEFAULT_EXTENSION_TIMEOUT_MS } from '../services/extension-client.js';
 import { acquireToken, buildClaimChecks, AuthError } from '../services/auth.js';
 import { validateToolInputs, validateToolResponse } from '../services/validation.js';
 import { describeManifest, summarizeManifest, validateManifestDocument } from '../services/manifest-schema.js';
@@ -523,7 +523,7 @@ manifestRouter.post('/execute', async (req, res) => {
     ) {
       cause = 'Request timed out';
       troubleshooting = [
-        'The extension did not respond within the 5-minute timeout.',
+        `The extension did not respond within the ${DEFAULT_EXTENSION_TIMEOUT_MS / 60_000}-minute timeout.`,
         'Verify the service is healthy and not overloaded.',
         'Consider increasing processing efficiency or timeout configuration.',
       ];

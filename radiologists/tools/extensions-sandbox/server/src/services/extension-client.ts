@@ -6,6 +6,13 @@ import { isLoopbackHostname } from '../utils/loopback.js';
 const log = createLogger('extension-call');
 
 /**
+ * How long the sandbox waits for an extension's response by default. It is a
+ * sandbox choice, generous enough for slow local debugging; it does not mirror
+ * Dragon Copilot's own timeout.
+ */
+export const DEFAULT_EXTENSION_TIMEOUT_MS = 5 * 60_000;
+
+/**
  * Returns true when a bearer token may be sent to `endpoint`: over HTTPS, or
  * over plain HTTP only to this machine, where it never crosses the network.
  */
@@ -71,6 +78,7 @@ export interface ExecuteToolOptions {
   /** Extensibility API version from the manifest, echoed into the ProcessRequest. */
   extensibilityApiVersion?: string;
   bearerToken?: string;
+  /** Defaults to {@link DEFAULT_EXTENSION_TIMEOUT_MS}. */
   timeoutMs?: number;
 }
 
@@ -144,7 +152,7 @@ export function buildProcessRequest(
 export async function callExtensionAsync(
   options: ExecuteToolOptions,
 ): Promise<ExecuteToolResult> {
-  const { tool, inputs: parsedInputs, customerTenantId, extensibilityApiVersion, bearerToken, timeoutMs = 300_000 } = options;
+  const { tool, inputs: parsedInputs, customerTenantId, extensibilityApiVersion, bearerToken, timeoutMs = DEFAULT_EXTENSION_TIMEOUT_MS } = options;
 
   if (!tool.endpoint) {
     throw new Error('Tool endpoint is not configured.');
