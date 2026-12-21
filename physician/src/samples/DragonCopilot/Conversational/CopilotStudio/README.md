@@ -46,6 +46,8 @@ Edit [`extension.yaml`](extension.yaml):
 
 Copilot Studio tools have **no** `endpoint`, `expose` or `customExtractors`; the agent's reply is used as the response text.
 
+Prose replies stream to the clinician as they are produced; replies that start with JSON (`{`, `[` or a code fence) don't. See [Streaming responses](../../../../../CONVERSATIONAL-STREAMING.md#copilot-studio).
+
 ## 4. Validate, package and onboard
 
 ```bash
