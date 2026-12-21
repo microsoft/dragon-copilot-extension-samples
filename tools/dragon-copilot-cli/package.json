@@ -46,7 +46,7 @@
     "esbuild": "^0.28.2",
     "jest": "^30.5.2",
     "postject": "^1.0.0-alpha.6",
-    "rimraf": "^6.1.4",
+    "rimraf": "^6.1.5",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
