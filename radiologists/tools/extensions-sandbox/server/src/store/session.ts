@@ -2,6 +2,13 @@ import type { ExtensionManifest } from '../schemas/manifest.schema.js';
 import type { ValidationResult } from '../services/validation.js';
 import type { AuthConfig, SafeAuthConfig } from '../services/auth.js';
 import { EXTENSION_RUNTIME_CLIENT_ID } from '../services/auth.js';
+import { PartnerRunStore } from './partner-run.js';
+
+/**
+ * Oldest validation results are dropped beyond this. Partner services can send draft reports to
+ * the simulated endpoint without limit, so the list must not grow with them.
+ */
+export const MAX_VALIDATION_RESULTS = 500;
 
 /**
  * In-memory global store for the sandbox.
@@ -13,6 +20,7 @@ import { EXTENSION_RUNTIME_CLIENT_ID } from '../services/auth.js';
  * support is ever needed, state must be keyed by a session identifier.
  */
 class SessionStore {
+  readonly partnerRuns = new PartnerRunStore();
   private manifest: ExtensionManifest | null = null;
   private rawManifestText: string | null = null;
   private validationResults: ValidationResult[] = [];
@@ -30,6 +38,7 @@ class SessionStore {
   };
 
   setManifest(manifest: ExtensionManifest, rawText?: string): void {
+    this.partnerRuns.clear();
     this.manifest = manifest;
     this.rawManifestText = rawText ?? null;
     // Clear stale validation results when a new manifest is loaded
@@ -50,6 +59,9 @@ class SessionStore {
 
   addValidationResult(result: ValidationResult): void {
     this.validationResults.push(result);
+    if (this.validationResults.length > MAX_VALIDATION_RESULTS) {
+      this.validationResults.splice(0, this.validationResults.length - MAX_VALIDATION_RESULTS);
+    }
   }
 
   getValidationResults(): ValidationResult[] {
@@ -93,6 +105,7 @@ class SessionStore {
   }
 
   clear(): void {
+    this.partnerRuns.clear();
     this.manifest = null;
     this.rawManifestText = null;
     this.validationResults = [];

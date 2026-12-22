@@ -1,8 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import type { ManifestTool } from '../schemas/manifest.schema.js';
 import { createLogger } from '../utils/logger.js';
+import { isLoopbackHostname } from '../utils/loopback.js';
 
 const log = createLogger('extension-call');
+
+/**
+ * How long the sandbox waits for an extension's response by default. It is a
+ * sandbox choice, generous enough for slow local debugging; it does not mirror
+ * Dragon Copilot's own timeout.
+ */
+export const DEFAULT_EXTENSION_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * Returns true when a bearer token may be sent to `endpoint`: over HTTPS, or
+ * over plain HTTP only to this machine, where it never crosses the network.
+ */
+export function canSendBearerToken(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopbackHostname(url.hostname));
+}
 
 /**
  * Session context for request correlation and tracking.
@@ -56,6 +78,7 @@ export interface ExecuteToolOptions {
   /** Extensibility API version from the manifest, echoed into the ProcessRequest. */
   extensibilityApiVersion?: string;
   bearerToken?: string;
+  /** Defaults to {@link DEFAULT_EXTENSION_TIMEOUT_MS}. */
   timeoutMs?: number;
 }
 
@@ -129,10 +152,13 @@ export function buildProcessRequest(
 export async function callExtensionAsync(
   options: ExecuteToolOptions,
 ): Promise<ExecuteToolResult> {
-  const { tool, inputs: parsedInputs, customerTenantId, extensibilityApiVersion, bearerToken, timeoutMs = 30000 } = options;
+  const { tool, inputs: parsedInputs, customerTenantId, extensibilityApiVersion, bearerToken, timeoutMs = DEFAULT_EXTENSION_TIMEOUT_MS } = options;
 
   if (!tool.endpoint) {
     throw new Error('Tool endpoint is not configured.');
+  }
+  if (bearerToken && !canSendBearerToken(tool.endpoint)) {
+    throw new Error('Refusing to send a bearer token over plain HTTP to an endpoint that is not localhost.');
   }
 
   const processRequest = buildProcessRequest(tool, parsedInputs, {

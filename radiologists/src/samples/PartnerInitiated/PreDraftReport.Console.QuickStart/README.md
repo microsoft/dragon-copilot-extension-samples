@@ -32,7 +32,7 @@ Simulated Dragon Copilot environment
   Customer tenant: 11111111-1111-1111-1111-111111111111
   Environment:     22222222-2222-2222-2222-222222222222
   Installed:       sampleRadiologyExtension (Marketplace offer 101/202/303) from .../extension.yaml
-  Orders:          ACC-0000001
+  Orders:          1
   Stored results:  .../Temp/PreDraftReport.Console.QuickStart/stored-results.txt
 
 Submitting .../MockData/pre-draft-report-ingest-request.json
@@ -41,8 +41,10 @@ Submitting .../MockData/pre-draft-report-ingest-request.json
 
 200 OK
   x-ms-correlation-id: 432de2f5-820b-4861-8232-a59aadd38878
-  Stored. Dragon Copilot shows the draft when the radiologist opens the order with accession number ACC-0000001.
+  Stored. Dragon Copilot shows the draft when the radiologist opens the order whose accession number is in draftReport.imagingStudy.accessionNumber.
 ```
+
+Accession numbers identify a patient's study, so the console prints how many orders the environment has rather than their accession numbers, and never prints the payload's accession number or `draftReport.identifier`. Do the same in your service's logs, and log the correlation ID instead.
 
 Run it again and the response is `409 Conflict` with reason `ResultAlreadyStored`, because a result with the same `draftReport.identifier` is already stored. Resubmitting an identifier never stores the draft twice, which is what makes a retry safe.
 
@@ -51,6 +53,8 @@ To submit your own payload, pass its path:
 ```bash
 dotnet run -- ./my-report.json
 ```
+
+The console reads the payload strictly, so some mistakes are caught before anything is sent. If a property isn't one the request defines, for example because it's misspelled, or if `sections`, a section's `aiGenerated`, `aiConfidence` or `sectionOrder`, or `qualityMetrics.imageQualityScore` is missing, it prints the property and its path and stops. Those values have no "missing" form in the request model, so without this check a default such as `false` or `0` would be sent in their place. Any other missing value, such as `draftReport.identifier`, is sent, and the endpoint reports it in a `400 Bad Request`.
 
 The exit code is 0 when the draft report is stored or was already stored, and 1 otherwise.
 
@@ -123,7 +127,7 @@ The console then acquires an app-only token for the Partner Communications API a
 
 ## Try each response
 
-The console prints the status, `reason`, correlation ID, response body and a hint for each failure. Every response is described in [Responses](../../../../partner-initiated/README.md#responses).
+The console prints the status, `reason` and correlation ID of each failure, then the error's message, or each validation error for a `400`, and a hint. It prints these fields rather than the raw response body. Every response is described in [Responses](../../../../partner-initiated/README.md#responses).
 
 | Response | How to get it |
 | --- | --- |
@@ -145,6 +149,7 @@ Stored results are remembered between runs, as they are in a real environment. T
 
 - It doesn't validate the access token. When authentication is on, it only checks that a bearer token is present. Dragon Copilot also validates the token, its `AiFindingsWriters` permission, and that its tenant matches the manifest's `auth.tenantId`.
 - For `400 Bad Request`, the status, title and error keys match Dragon Copilot, but the wording of an individual message can differ.
+- Its checks differ slightly from the [request schema](../../../../partner-initiated/draft-report-ingest-request-schema.json), as Dragon Copilot's do. Like Dragon Copilot's ASP.NET Core endpoint, it matches property names in any case, ignores a property the request doesn't define, reads a `null` string, object or array as a missing value, and trims `publisherId`, `offerId`, `planId`, `manifestName`, `version` and `toolName` before checking them. It accepts numbers written as strings, such as `"0.9"`, a `version` written with non-ASCII digits, and a `studyDateTime` that isn't an ISO 8601 UTC timestamp. It rejects a `publisherId`, `offerId`, `planId`, `manifestName` or `toolName` longer than 256 characters, a `version` longer than 64 characters, control characters in `publisherId`, `offerId` or `planId`, and a `sectionOrder` written with a decimal point, such as `1.0`, or greater than 2147483647, none of which the schema rules out. It reports the rule that `publisherId`, `offerId` and `planId` go together only once every other rule passes. Validate your payload against the schema as well, because a payload Dragon Copilot accepts isn't necessarily one the schema allows.
 - It doesn't store or show the draft report. It only remembers each stored `draftReport.identifier`.
 
 ## Tests

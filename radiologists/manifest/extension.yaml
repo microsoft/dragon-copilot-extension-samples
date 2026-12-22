@@ -1,5 +1,5 @@
 name: sampleRadiologyExtension
-description: Sample extension providing report quality checking and pre-draft report generation
+description: Sample extension providing report quality checking and draft report generation
 version: 0.0.1
 radiologistsExtensibilityApiVersion: 1.0.0
 auth:
@@ -32,13 +32,15 @@ tools:
   - name: preDraftReportGeneratorTool
     toolType: partnerInitiated
     capability: preDraftReportGeneration
-    description: Tool to generate a pre-draft radiology report
+    description: Tool to generate a draft radiology report
+    # A partnerInitiated tool is never called by Dragon Copilot, so it declares no
+    # endpoint and no inputs. It only declares what it produces.
     outputs:
       - name: preDraftReportResult
-        description: Pre-draft radiology report
+        description: Draft radiology report
         content-type: application/vnd.ms-dragon.rad.draft-report+json
         schemaVersion: "1.0"
-    # Relevance Filtering Criteria is declarative for partnerInitiated tools, not currently enforced.
+    # Declarative for partnerInitiated tools; not currently enforced.
     relevanceFilteringCriteria:
       relevantBodyParts:
         - CHEST

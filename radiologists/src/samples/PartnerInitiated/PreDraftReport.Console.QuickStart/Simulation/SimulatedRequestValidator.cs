@@ -11,7 +11,9 @@ namespace PreDraftReport.Console.QuickStart.Simulation;
 /// </summary>
 /// <remarks>
 /// The status code and the shape of the errors match Dragon Copilot. The wording of an individual
-/// error message can differ.
+/// error message can differ. Like Dragon Copilot's ASP.NET Core endpoint, it matches property names
+/// ignoring case, ignores a property the request doesn't define, reads a null string, object or array
+/// as a missing value, and trims the Marketplace IDs, names and version before checking them.
 /// </remarks>
 public static partial class SimulatedRequestValidator
 {
