@@ -2,21 +2,26 @@ import { Router, Request, Response, NextFunction } from 'express';
 import multer, { MulterError } from 'multer';
 import yaml from 'js-yaml';
 import { sessionStore } from '../store/session.js';
+import { simulatedEnvironment } from '../store/simulated-environment.js';
 import { getToolsForCapability } from '../utils/tool-metadata.js';
 import { parseCapabilities } from '../utils/capabilities-parser.js';
-import { callExtensionAsync, buildProcessRequest } from '../services/extension-client.js';
+import { callExtensionAsync, buildProcessRequest, canSendBearerToken, DEFAULT_EXTENSION_TIMEOUT_MS } from '../services/extension-client.js';
 import { acquireToken, buildClaimChecks, AuthError } from '../services/auth.js';
 import { validateToolInputs, validateToolResponse } from '../services/validation.js';
 import { describeManifest, summarizeManifest, validateManifestDocument } from '../services/manifest-schema.js';
-import { parseAndGroupInputs } from 'extensions-sandbox-shared';
+import { InvalidInputError, parseAndGroupInputs } from 'extensions-sandbox-shared';
 import { createLogger } from '../utils/logger.js';
+import { partnerInitiatedRunRouter } from './partner-initiated.js';
 
 export const manifestRouter = Router();
+manifestRouter.use('/partner-initiated', partnerInitiatedRunRouter);
 
 const log = createLogger('manifest');
 
 const upload = multer({
   limits: { fileSize: 1 * 1024 * 1024 }, // 1MB limit
+  // Keep this synchronous: with multer below 2.5.0, an asynchronous fileFilter lets
+  // one aborted upload crash the process (GHSA-q7qp-rjg7-q26m).
   fileFilter: (_req, file, cb) => {
     const allowedExtensions = ['.json', '.yaml', '.yml'];
     const ext = file.originalname.toLowerCase().slice(file.originalname.lastIndexOf('.'));
@@ -260,10 +265,13 @@ manifestRouter.get('/capabilities/:capabilityName/tools', (req, res) => {
 
 /**
  * DELETE /api/manifest
- * Clears the current session manifest.
+ * Reset Session: clears the session manifest, its validation results and listening run, and the
+ * results the simulated Dragon Copilot endpoint has stored. Settings, such as authentication and
+ * the simulated environment, are kept.
  */
 manifestRouter.delete('/', (_req, res) => {
   sessionStore.clear();
+  simulatedEnvironment.clearStoredResults();
   res.json({ message: 'Manifest cleared.' });
 });
 
@@ -335,7 +343,8 @@ manifestRouter.post('/execute', async (req, res) => {
     log.warn(`Execute rejected: tool '${toolName}' is partnerInitiated and cannot be executed.`);
     res.status(400).json({
       error:
-        `Tool '${toolName}' is partnerInitiated: Dragon Copilot never calls it, so it cannot use the execute endpoint.`,
+        `Tool '${toolName}' is partnerInitiated: Dragon Copilot never calls it, so it cannot use the execute endpoint. ` +
+        'Use Run Test to start a local listener for draft report submissions instead.',
     });
     return;
   }
@@ -359,13 +368,21 @@ manifestRouter.post('/execute', async (req, res) => {
   // paths (e.g. "report.reportText") into nested objects keyed by input name,
   // so they map onto the ProcessRequest's named-input properties. Parsed once
   // here so the payload that is validated is the payload that is sent.
-  const parsedInputs = parseAndGroupInputs(inputs ?? {});
+  let parsedInputs: Record<string, unknown>;
+  try {
+    parsedInputs = parseAndGroupInputs(inputs ?? {});
+  } catch (err: unknown) {
+    if (!(err instanceof InvalidInputError)) throw err;
+    log.warn(`Execute rejected: ${err.message} (400).`);
+    res.status(400).json({ error: err.message });
+    return;
+  }
 
   // Validate the inputs against the schemas for their declared content-types
   // before making the call. Forwarding a payload the platform would reject
   // makes the sandbox report success on something that cannot ship, so this
   // fails closed rather than warning and continuing.
-  const inputValidation = validateToolInputs(toolName, parsedInputs);
+  const inputValidation = validateToolInputs(tool, parsedInputs);
   if (inputValidation.some((r) => !r.valid)) {
     const failed = inputValidation.filter((r) => !r.valid).length;
     log.warn(
@@ -384,9 +401,23 @@ manifestRouter.post('/execute', async (req, res) => {
   // access token (client credentials flow) and forward it as a Bearer token.
   // When disabled, fall back to any bearerToken supplied directly in the body
   // (preserves the prior behavior for testing unauthenticated endpoints).
+  const authConfig = sessionStore.getAuthConfig();
+  if ((authConfig.enabled || bearerToken) && !canSendBearerToken(tool.endpoint)) {
+    log.warn(
+      `Execute rejected: tool '${toolName}' endpoint is neither HTTPS nor localhost, ` +
+      'so a bearer token would travel in cleartext (400).',
+    );
+    res.status(400).json({
+      error:
+        'Refusing to send a bearer token over plain HTTP. ' +
+        'Use an https:// endpoint, or an http://localhost endpoint for local testing.',
+      cause: 'The tool endpoint is neither HTTPS nor a localhost address.',
+    });
+    return;
+  }
+
   let resolvedToken: string | undefined = bearerToken;
   let claimChecks: ReturnType<typeof buildClaimChecks> | undefined;
-  const authConfig = sessionStore.getAuthConfig();
   if (authConfig.enabled) {
     try {
       const tokenResult = await acquireToken(authConfig);
@@ -435,7 +466,7 @@ manifestRouter.post('/execute', async (req, res) => {
     const responsePayload = payloadMap
       ? Object.values(payloadMap)[0] ?? {}
       : result.rawBody ?? {};
-    const validation = validateToolResponse(toolName, responsePayload);
+    const validation = validateToolResponse(tool, responsePayload);
     sessionStore.addValidationResult(validation);
 
     res.json({
@@ -492,7 +523,7 @@ manifestRouter.post('/execute', async (req, res) => {
     ) {
       cause = 'Request timed out';
       troubleshooting = [
-        'The extension did not respond within the 30-second timeout.',
+        `The extension did not respond within the ${DEFAULT_EXTENSION_TIMEOUT_MS / 60_000}-minute timeout.`,
         'Verify the service is healthy and not overloaded.',
         'Consider increasing processing efficiency or timeout configuration.',
       ];

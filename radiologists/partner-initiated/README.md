@@ -24,7 +24,7 @@ Consider the following sample manifest defining an extension with a single `part
 
 ```yaml
 name: sampleRadiologyExtension
-description: Sample extension providing pre-draft radiology report generation
+description: Sample extension providing draft radiology report generation
 version: 1.0.0
 radiologistsExtensibilityApiVersion: 1.0.0
 auth:
@@ -33,7 +33,7 @@ tools:
   - name: preDraftReportGeneratorTool
     toolType: partnerInitiated
     capability: preDraftReportGeneration
-    description: Tool to generate a pre-draft radiology report
+    description: Tool to generate a draft radiology report
     outputs:
       - name: preDraftReportResult
         description: Pre-draft radiology report
@@ -46,6 +46,8 @@ tools:
 - Each capability produces one output type, so a `preDraftReportGeneration` tool's outputs use `application/vnd.ms-dragon.rad.draft-report+json`.
 
 The [reference manifest](../manifest/extension.yaml) declares this tool alongside a `contractBased` one.
+
+Validate the manifest with the [Dragon Copilot CLI](../../tools/dragon-copilot-cli/README.md): `dragon-copilot radiologists validate ./extension.yaml`.
 
 ## Submitting a result
 
@@ -72,6 +74,8 @@ The JSON body identifies your extension and tool, and carries the draft report. 
 
 - Schema: [`draft-report-ingest-request-schema.json`](draft-report-ingest-request-schema.json)
 - Example: [`PreDraftReportGeneration-Ingest-Request-Example.json`](samples/PreDraftReportGeneration-Ingest-Request-Example.json)
+
+To try submissions locally before you have a customer environment, use the [Extensions Sandbox's simulated ingest route](../tools/extensions-sandbox/README.md#testing-partner-initiated-tools). It applies the checks and responses below to synthetic orders, without authentication.
 
 ### How a submission is matched
 

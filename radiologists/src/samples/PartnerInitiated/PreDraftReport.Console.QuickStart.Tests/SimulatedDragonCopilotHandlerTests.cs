@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +20,7 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
 
     private const string Manifest = """
         name: sampleRadiologyExtension
-        version: 0.0.1
+        version: 1.0.0
         auth:
           tenantId: 00000000-0000-0000-0000-000000000000
         tools:
@@ -306,6 +307,140 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
         Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
     }
 
+    [Fact]
+    public async Task PropertyNamesAreMatchedIgnoringCase()
+    {
+        using var client = CreateClient();
+        var body = ValidBody();
+        var draftReport = body["draftReport"];
+        body.Remove("draftReport");
+        body["DraftReport"] = draftReport;
+        var manifestName = body["manifestName"];
+        body.Remove("manifestName");
+        body["MANIFESTNAME"] = manifestName;
+
+        using var response = await PostAsync(client, body);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // Dragon Copilot binds the body with ASP.NET Core's defaults: it ignores a property the request
+    // doesn't define, reads null as a missing value and trims the names, version and Marketplace IDs.
+    [Theory]
+    [InlineData("$schema", "\"https://example.com/schema.json\"")]
+    [InlineData("extensionVersion", "\"1.0.0\"")]
+    [InlineData("manifestName", "\" sampleRadiologyExtension \"")]
+    [InlineData("toolName", "\"preDraftReportGeneratorTool \"")]
+    [InlineData("version", "\" 1.0.0\"")]
+    [InlineData("version", "\"\u0661.\u0662.\u0663\"")]
+    [InlineData("publisherId", "null")]
+    [InlineData("draftReport.category", "null")]
+    [InlineData("draftReport.imagingStudy.bodyParts", "[null]")]
+    [InlineData("draftReport.imagingStudyPriors", "[null]")]
+    [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": null, "imageQualityScore": 0.9 }""")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.codes", "[null]")]
+    public async Task AValueTheSchemaRejectsButDragonCopilotAcceptsIsStored(string path, string json)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent[name] = JsonNode.Parse(json);
+
+        using var response = await PostAsync(client, body);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TrimmedMarketplaceIdsMatchAPurchasedExtension()
+    {
+        using var client = CreateClient(PurchaseFromMarketplace);
+        var body = WithMarketplaceIds(ValidBody());
+        body["publisherId"] = " 101 ";
+
+        using var response = await PostAsync(client, body);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("draftReport", "DraftReport", "The DraftReport field is required.")]
+    [InlineData("draftReport.identifier", "DraftReport.Identifier", "The Identifier field is required.")]
+    public async Task ANullRequiredValueIsReportedAsMissing(string path, string key, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent[name] = null;
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal([message], errors[key]);
+    }
+
+    [Theory]
+    [InlineData("aiGenerated", "System.Boolean")]
+    [InlineData("aiConfidence", "System.Double")]
+    [InlineData("sectionOrder", "System.Int32")]
+    public async Task ANullNumberOrFlagCannotBeRead(string name, string typeName)
+    {
+        using var client = CreateClient();
+        var body = ValidBody();
+        body["draftReport"]!["reportContent"]!["structuredReport"]!["sections"]![0]![name] = null;
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        var jsonPath = $"$.draftReport.reportContent.structuredReport.sections[0].{name}";
+        Assert.Equal([$"The JSON value could not be converted to {typeName}. Path: {jsonPath}."], errors[jsonPath]);
+        Assert.Equal(["The draftReportRequestDto field is required."], errors["draftReportRequestDto"]);
+    }
+
+    [Theory]
+    [InlineData("draftReport", "DraftReport", "The DraftReport field is required.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.aiGenerated", "DraftReport.ReportContent.StructuredReport.Sections[0].AiGenerated", "The AiGenerated field is required.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.aiConfidence", "DraftReport.ReportContent.StructuredReport.Sections[0].AiConfidence", "The AiConfidence field is required.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.sectionOrder", "DraftReport.ReportContent.StructuredReport.Sections[0].SectionOrder", "The SectionOrder field is required.")]
+    public async Task AMissingRequiredPropertyReturnsBadRequest(string path, string key, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent.Remove(name);
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal([message], errors[key]);
+    }
+
+    [Theory]
+    [InlineData("version", "\"1.2\"", "Version", "The Version must be in x.y.z form.")]
+    [InlineData("manifestName", "\"sample radiologyExtension\"", "ManifestName", "The ManifestName must be camelCase and contain only letters and digits.")]
+    [InlineData("toolName", "\"preDraftReport-GeneratorTool\"", "ToolName", "The ToolName must be camelCase and contain only letters and digits.")]
+    [InlineData("draftReport.reportContent.format", "\"free_text\"", "DraftReport.ReportContent.Format", "The Format field does not equal any of the values specified in AllowedValuesAttribute.")]
+    [InlineData("draftReport.imagingStudyPriors", """[{ "modality": "CR" }]""", "DraftReport.ImagingStudyPriors[0].StudyUid", "The StudyUid field is required.")]
+    [InlineData("draftReport.qualityMetrics", """{ "overallConfidenceScore": 0.5 }""", "DraftReport.QualityMetrics.ImageQualityScore", "The ImageQualityScore field is required.")]
+    [InlineData("draftReport.qualityMetrics", """{ "imageQualityScore": 1.5 }""", "DraftReport.QualityMetrics.ImageQualityScore", "The field ImageQualityScore must be between 0 and 1.")]
+    [InlineData("draftReport.reportContent.structuredReport.sections.0.codes", """[{ "system": "Unknown", "code": "1", "display": "Example" }]""", "DraftReport.ReportContent.StructuredReport.Sections[0].Codes[0].System", "The System field does not equal any of the values specified in AllowedValuesAttribute.")]
+    public async Task AnInvalidValueReturnsBadRequest(string path, string json, string key, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using var client = CreateClient();
+        var body = ValidBody();
+        var (parent, name) = Locate(body, path);
+        parent[name] = JsonNode.Parse(json);
+
+        using var response = await PostAsync(client, body);
+
+        var errors = await AssertValidationProblemAsync(response);
+        Assert.Equal([message], errors[key]);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("{ not json")]
@@ -415,6 +550,21 @@ public sealed class SimulatedDragonCopilotHandlerTests : IDisposable
         body["offerId"] = "202";
         body["planId"] = "303";
         return body;
+    }
+
+    // Finds the object holding the last segment of a dotted path; numeric segments index into arrays.
+    private static (JsonObject Parent, string Name) Locate(JsonObject body, string path)
+    {
+        var segments = path.Split('.');
+        JsonNode node = body;
+        foreach (var segment in segments[..^1])
+        {
+            node = int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                ? node[index]!
+                : node[segment]!;
+        }
+
+        return (node.AsObject(), segments[^1]);
     }
 
     private static JsonObject ValidBody() => JsonNode.Parse("""
