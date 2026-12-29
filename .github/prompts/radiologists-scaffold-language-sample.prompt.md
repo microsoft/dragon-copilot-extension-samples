@@ -181,7 +181,7 @@ The in-repo default relies on files that sit next to the sample — the shared m
                 - ABDOMEN
               relevantModalities:
                 - CT
-                - CR
+                - MR
 
     See `tools/dragon-copilot-cli/src/schemas/radiologists/radiologists-extension-manifest-schema.json` for the full JSON Schema.
 

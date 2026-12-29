@@ -37,7 +37,7 @@ Open `http://localhost:3000` in your browser.
 If you don't have a manifest yet, click **Generate Manifest** in the Manifest Editor toolbar. The
 dialog asks the core questions from `dragon-copilot radiologists init`, either starting from a built-in
 template (`quality-check` or `pre-draft-report`) or from your own values — extension name, tenant, tool endpoint, input data
-types, output, and optional relevance filtering by body part and modality.
+types, output, and optional [relevance filtering](../../README.md#relevance-filtering) by body part and modality.
 
 **Generate manifest** posts the answers to `POST /api/cli/generate`, where the CLI's own manifest code
 assembles the YAML; the result is loaded into the editor and validated immediately, so you can go

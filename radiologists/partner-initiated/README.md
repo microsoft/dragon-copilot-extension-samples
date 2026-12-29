@@ -6,7 +6,7 @@ See [Two tool types](../README.md#two-tool-types) in the radiologists README for
 
 ## What a Partner builds
 
-A client application or service that submits draft reports to Dragon Copilot through the [submission endpoint](#submitting-a-result). Dragon Copilot stores each draft and displays it when the radiologist opens the order.
+You build a client application or service that submits draft reports to Dragon Copilot through the [submission endpoint](#submitting-a-result). Dragon Copilot stores accepted drafts and checks tool eligibility when retrieving them for an order.
 
 Because Dragon Copilot does not call the Partner, there is no endpoint to expose or extensibility API to implement.
 
@@ -16,7 +16,7 @@ Because Dragon Copilot does not call the Partner, there is no endpoint to expose
 2. Set up a Partner app registration in that tenant, so your service can get the access tokens it submits results with. See [Authentication](authentication.md).
 3. A customer installs your extension in one of their environments.
 4. After processing the study, POST the draft report back to the customer's environment, with the study's accession number in the report. See [Submitting a result](#submitting-a-result).
-5. When the radiologist opens the order, Dragon Copilot shows the stored draft. Your service isn't called.
+5. When the radiologist opens the order, Dragon Copilot can show the stored draft only if your tool is eligible for that order. Your service isn't called.
 
 ## Declaring the tool
 
@@ -44,6 +44,7 @@ tools:
 - `auth.tenantId` should be your Microsoft Entra tenant ID. Results must be submitted with an access token issued by your tenant. See [Authentication](#authentication).
 - A `partnerInitiated` tool omits `endpoint` and `inputs`, since neither is used, and declares only what it produces. The manifest schema requires `endpoint` and `inputs` when `toolType` is `contractBased`, and rejects them when it's `partnerInitiated`.
 - Each capability produces one output type, so a `preDraftReportGeneration` tool's outputs use `application/vnd.ms-dragon.rad.draft-report+json`.
+- Set [`relevanceFilteringCriteria`](../README.md#relevance-filtering) on the tool to limit which orders its drafts can be returned for. These optional criteria do not affect draft submission or storage.
 
 The [reference manifest](../manifest/extension.yaml) declares this tool alongside a `contractBased` one.
 

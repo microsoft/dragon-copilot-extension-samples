@@ -169,7 +169,8 @@ tools:
             description: Pre-draft radiology report
             content-type: application/vnd.ms-dragon.rad.draft-report+json
             schemaVersion: "1.0"
-      relevanceFilteringCriteria: # Declarative only; not currently enforced
+      # These criteria affect tool eligibility and draft retrieval, not submission or storage.
+      relevanceFilteringCriteria:
           relevantBodyParts:
               - CHEST
           relevantModalities:

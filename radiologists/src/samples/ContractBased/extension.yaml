@@ -32,4 +32,4 @@ tools:
         - ABDOMEN
       relevantModalities:
         - CT
-        - CR
+        - MR

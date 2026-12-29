@@ -79,7 +79,7 @@ const templates: Record<string, TemplateConfig> = {
             schemaVersion: DEFAULT_PAYLOAD_SCHEMA_VERSION
           }
         ],
-        // Declarative for partnerInitiated tools; not currently enforced.
+        // These criteria affect tool eligibility and draft retrieval, not submission or storage.
         relevanceFilteringCriteria: {
           relevantBodyParts: ['CHEST'],
           relevantModalities: ['CT']
