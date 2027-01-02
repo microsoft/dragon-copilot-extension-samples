@@ -185,6 +185,7 @@ tools:
 - `doc/Authentication.md` - Security implementation guide
 - `physician/QUICKSTART.md` - Getting started guide
 - `physician/CONVERSATIONAL.md` - Conversational tools (OpenAPI, Copilot Studio) guide
+- `physician/CONVERSATIONAL-STREAMING.md` - Streaming for conversational tools (Copilot Studio automatic; OpenAPI via `Accept`/`Content-Type`, pending platform enablement)
 
 ## Business Context
 This is healthcare/medical AI software. Extensions process clinical data like patient notes, transcripts, and medical encounters to provide AI-powered insights, entity extraction, clinical decision support, and documentation assistance for healthcare providers.

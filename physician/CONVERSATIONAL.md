@@ -10,11 +10,13 @@ In this guide, **intent** means what the clinician is asking for in the current 
 
 - [Integration types](#-integration-types)
 - [Manifest schema 0.4.0-preview.2](#-manifest-schema-040-preview2)
+- [Limits and naming rules](#-limits-and-naming-rules)
 - [Samples](#-samples)
 - [CLI](#️-cli)
 - [How Dragon Copilot calls your tool](#how-dragon-copilot-calls-your-tool)
 - [Onboarding](#-onboarding)
 - [Writing tool descriptions](TOOL-DESCRIPTIONS.md)
+- [Streaming responses](CONVERSATIONAL-STREAMING.md)
 - [Evaluating your extension end to end](tools/conversational-eval/README.md)
 - [Quick start](src/samples/DragonCopilot/Conversational/README.md)
 
@@ -74,7 +76,7 @@ A manifest opts in by declaring `schemaVersion: 0.4.0-preview.2`; manifests decl
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `name` | ✅ | Unique in the manifest; lowercase, digits, hyphens. |
+| `name` | ✅ | Unique in the manifest; lowercase, digits, hyphens; at most 60 characters. See [Limits and naming rules](#-limits-and-naming-rules). |
 | `caption` | ✅ | Display name. |
 | `description` | ✅ | What the tool does. `CopilotStudio`: the whole selection description. `OpenAPI`: short server notes shared by all the server's operations, given to the model once per server (at most 1000 characters); each OpenAPI operation's own description and parameters decide when it is called. See [Writing tool descriptions](TOOL-DESCRIPTIONS.md). |
 | `type` | ✅ | `OpenAPI` or `CopilotStudio`. |
@@ -119,6 +121,24 @@ Supported sources are listed in the schema (`RuntimeParamSource`). See the [full
 
 Declare every bound field in your tool's contract (OpenAPI request-body property or header) as an **optional** field, so the contract is accurate for any client. For `OpenAPI` body and header targets, Dragon Copilot removes bound fields from the tool definition its model sees, ignores any value the model supplies for them, and sends the bound value instead. When the value is missing, an optional field is omitted; a field your spec marks as required receives the placeholder `N/A` if your schema accepts it, otherwise the call is not made. Do not mark a bound field as required in your spec unless it always has a value. Bindings cannot target reserved HTTP headers such as `Authorization`, `Cookie`, `Host` or `Content-Type`.
 
+#### `organizationId`
+
+`organizationId` is the caller's organization: either the DAC environment ID or the NCC (Nuance Command Center) organization GUID.
+
+- Dragon Copilot supplies it from the client session. Your tool can't set or override it.
+- It's an opaque string of up to 256 characters. Don't parse it or assume it's a GUID.
+- It may be missing on a request, so bind it with `required: false` and handle its absence.
+- It's an operational identifier, not PHI, so a tool with de-identification enabled can still receive it. It isn't a secret or an authorization signal: authorize calls with the Entra ID token (see [Authentication](../doc/Authentication.md)), not with this value.
+
+```yaml
+runtimeParamBindings:
+  extractOrders:
+    - source: organizationId
+      target: header
+      path: X-Organization-Id
+      required: false
+```
+
 ### Example: optional `patientContext`
 
 All samples bind `patientContext` (the current patient context, a JSON object) with `required: false`, so the call still runs when it is missing. It is **PHI**: log the source name only, never the value.
@@ -127,6 +147,91 @@ All samples bind `patientContext` (the current patient context, a JSON object) w
 | --- | --- | --- | --- |
 | [OpenAPI](src/samples/DragonCopilot/Conversational/OpenApi/) | `body` | `patientContext` | Optional request-body property, declared in the published OpenAPI document. `header` is also supported. |
 | [Copilot Studio](src/samples/DragonCopilot/Conversational/CopilotStudio/) | `intent` | `patient_context` | Labelled value in the query sent to the agent. `sideChannel` is also supported. |
+
+### Example: answer, evidence and citations (`customExtractors`)
+
+`customExtractors` turns your JSON response into an answer with cited evidence cards. The full field reference is in [Custom extractors](manifest/0.4.0-preview.2/README.md#custom-extractors).
+
+Response from operation `lookupGuidance`:
+
+```json
+{
+  "answer": "Start metformin 500 mg once daily. [1] Recheck HbA1c in 3 months. [2]",
+  "sources": [
+    {
+      "id": 1,
+      "title": "Type 2 diabetes: initial therapy",
+      "url": "https://example.org/guidelines/t2d-initial",
+      "snippet": "Metformin is first-line therapy..."
+    },
+    {
+      "id": 2,
+      "title": "HbA1c monitoring",
+      "url": "https://example.org/guidelines/hba1c",
+      "snippet": "Recheck HbA1c every 3 months until at goal..."
+    }
+  ]
+}
+```
+
+Manifest:
+
+```yaml
+customExtractors:
+  lookupGuidance:
+    - propertyPath: $.answer
+      extractorType: Response Text
+    - propertyPath: $.sources[*].id
+      extractorType: Evidence Id
+    - propertyPath: $.sources[*].url
+      extractorType: Evidence Link
+    - propertyPath: $.sources[*].title
+      extractorType: Evidence Title
+    - propertyPath: $.sources[*].snippet
+      extractorType: Evidence Snippet
+```
+
+Result: two claims, `Start metformin 500 mg once daily.` citing evidence `1` and `Recheck HbA1c in 3 months.` citing evidence `2`. Each evidence card has a title, snippet and link.
+
+Rules:
+
+- **`[*]` groups fields per item.** Paths that share the same array element (`$.sources[0].id`, `.url`, `.title`) form one evidence item. A missing `$.` prefix is added for you.
+- **`[id]` must match an `Evidence Id` value.** Markers such as `[1]`, `[1, 2]` or `[^1]` in the answer split it into claims, and each claim cites the evidence with those ids. Put the marker after the sentence it supports. Ids can be strings or integers; booleans are ignored. Evidence without an id gets a generated id and is attached to the last claim.
+- **`Evidence Link` must start with `http://` or `https://`.** Other values (for example `ftp://` or a relative path) are dropped, so the card has no link. Use HTTPS links the clinician's browser can open.
+- **`Response Text` must resolve to a non-empty string.** A path that resolves to an object, an array or `$` gives no answer. When the text is nested, point at the string itself: `$.content.text`, not `$.content`. Multiple matches are joined with new lines.
+- **An empty answer means "not found".** If you declare `Response Text` and it yields no text, Dragon Copilot treats the call as having no answer, even if evidence was extracted. If no path matches at all, the raw response is used.
+
+## 📏 Limits and naming rules
+
+Dragon Copilot checks these when your extension is registered. Some aren't in the manifest schema, so `dragon-copilot physician validate` can pass and registration still fail. Keep names well under the limits.
+
+### OpenAPI document
+
+| Rule | Limit |
+| --- | --- |
+| `info.title` | Required, at most **30** characters. |
+| `operationId` | Required on every operation, no whitespace, at most **30** characters. It names the tool the model sees. |
+| `summary` (or `description`) | Required on every operation and not blank. It's the operation description the model reads. |
+| Document | Valid OpenAPI (or Swagger) in JSON or YAML, not empty, at most **5 MB**. |
+| `specUrl` | `https://`, publicly reachable without authentication, no redirects. |
+| External `$ref` | `https://` JSON documents only, at most 1 MiB each, 8 documents and 8 levels of indirection. Internal `$ref`s are resolved first, so the rules above apply to referenced operations too. |
+
+The 30-character limits apply to the OpenAPI document, not to the manifest.
+
+### Manifest
+
+| Field | Rule |
+| --- | --- |
+| `name` (extension) | Lowercase letter, then lowercase letters, digits or hyphens (`^[a-z][a-z0-9-]*$`). |
+| `version` | `major.minor.patch`, digits only. |
+| `auth.tenantId`, `environmentId` | GUID. |
+| `tools[].name` | Same pattern as `name`, at most **60** characters, unique in the extension and across the tenant's tools. The schema doesn't check the length yet. |
+| `tools[].description` (OpenAPI) | At most 1000 characters. |
+| `timeout` | 5–60 seconds (default 5). |
+| `runtimeParamBindings[].path` | 1–256 characters. For the `intent` target: letter or `_`, then letters, digits, `_` or `-`. |
+| `caption`, `description`, `agentIdentifier`, `expose[]` items | Not empty. |
+
+For streaming limits (duration, frame size, inner tool calls), see [Streaming responses](CONVERSATIONAL-STREAMING.md#limits-and-privacy).
 
 ## 🧪 Samples
 
@@ -167,6 +272,8 @@ The rest of this section applies to `OpenAPI` only. The OpenAPI sample follows t
 - Accept only app-only tokens (`idtyp` = `app`).
 - Accept only the Dragon Copilot Extension Runtime as caller (`azp` or `appid` claim = `d9350f5d-71c2-46b9-b41d-3c5d51ffe6e8`). `OpenAPI` tools use the same service-to-service (app-only) flow as `DragonAPI` tools; see [Authentication Design](../doc/AuthenticationDesign.md).
 - Keep authentication on in every deployed environment. The samples turn it off only in `Development`.
+
+To show text to the clinician while your tool runs, see [Streaming responses](CONVERSATIONAL-STREAMING.md). Copilot Studio prose replies stream automatically; OpenAPI streaming is pending platform enablement.
 
 ## 🚀 Onboarding
 
